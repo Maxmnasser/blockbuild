@@ -346,7 +346,7 @@ function positionMesh(mesh, b) {
   mesh.rotation.y = (b.rot || 0) * (Math.PI / 2);
 }
 
-function addBlock(data, { animate = true, record = true } = {}) {
+function addBlock(data, { animate = true, record = true, delay = 0 } = {}) {
   const b = {
     shape: data.shape,
     material: data.material,
@@ -361,7 +361,7 @@ function addBlock(data, { animate = true, record = true } = {}) {
   scene.add(b.mesh);
   blocks.push(b);
   pickables.push(b.mesh);
-  if (animate) startAnim(b.mesh, 'in');
+  if (animate) startAnim(b.mesh, 'in', delay);
   if (record) history.push({ op: 'add', items: [serialize(b)] });
   changed();
   return b;
@@ -388,8 +388,11 @@ function findBlock(data) {
 // ---------------------------------------------------------------------------
 // Pop-in / pop-out animation
 // ---------------------------------------------------------------------------
-function startAnim(mesh, mode) {
-  mesh.userData.anim = { t: 0, mode };
+const DUR_IN = 0.28, DUR_OUT = 0.16;
+
+// `delay` (seconds) starts t below zero, so templates can rise floor by floor.
+function startAnim(mesh, mode, delay = 0) {
+  mesh.userData.anim = { t: -delay / DUR_IN, mode };
   animating.add(mesh);
   if (mode === 'in') mesh.scale.setScalar(0.01);
 }
@@ -402,11 +405,12 @@ function easeOutBack(t) {
 function tickAnims(dt) {
   for (const mesh of animating) {
     const a = mesh.userData.anim;
-    a.t = Math.min(1, a.t + dt / (a.mode === 'in' ? 0.28 : 0.16));
+    a.t = Math.min(1, a.t + dt / (a.mode === 'in' ? DUR_IN : DUR_OUT));
+    const p = Math.max(0, a.t);
     if (a.mode === 'in') {
-      mesh.scale.setScalar(Math.max(0.01, easeOutBack(a.t)));
+      mesh.scale.setScalar(p === 0 ? 0.01 : Math.max(0.01, easeOutBack(p)));
     } else {
-      mesh.scale.setScalar(Math.max(0.01, 1 - a.t * a.t));
+      mesh.scale.setScalar(Math.max(0.01, 1 - p * p));
     }
     if (a.t >= 1) {
       animating.delete(mesh);
@@ -712,11 +716,12 @@ document.getElementById('clear').addEventListener('click', () => {
   history.push({ op: 'clear', items: blocks.map(serialize) });
   [...blocks].forEach(b => removeBlock(b, { record: false }));
 });
-document.getElementById('reset-view').addEventListener('click', () => {
+function resetView() {
   camera.position.copy(HOME);
   controls.target.set(0, 0, 0);
   controls.update();
-});
+}
+document.getElementById('reset-view').addEventListener('click', resetView);
 
 function undo() {
   const last = history.pop();
@@ -726,6 +731,10 @@ function undo() {
       const b = findBlock(item);
       if (b) removeBlock(b, { record: false });
     }
+  } else if (last.op === 'replace') {
+    // Undo a template: put back whatever was there before.
+    [...blocks].forEach(b => removeBlock(b, { record: false }));
+    for (const item of last.before) addBlock(item, { record: false });
   } else {
     for (const item of last.items) {
       if (canPlace(item.x, item.z, item.base, SHAPES[item.shape].h)) addBlock(item, { record: false });
@@ -733,6 +742,131 @@ function undo() {
   }
   updateGhost(lastPointer);
 }
+
+// ---------------------------------------------------------------------------
+// Templates: one-click starter buildings (centred on the grid)
+// ---------------------------------------------------------------------------
+const GLASS = MATERIALS.glass.color;
+
+function templateBuilder() {
+  const items = [];
+  const put = (shape, material, color, x, z, base, rot = 0) =>
+    items.push({ shape, material, color, x, z, base, rot });
+  return { items, put };
+}
+
+// Brick cottage, 5 x 3, two storeys of wall, gable roof and a chimney.
+function buildHouse() {
+  const { items, put } = templateBuilder();
+  const BRICK = '#b5523b';
+  const x0 = -2, x1 = 2, z0 = -1, z1 = 1;
+  for (let x = x0; x <= x1; x++) {
+    for (let z = z0; z <= z1; z++) {
+      if (x !== x0 && x !== x1 && z !== z0 && z !== z1) continue;   // walls only on the edge
+      for (const base of [0, 10]) {
+        if (base === 0 && x === 0 && z === z1) { put('door', 'wood', '#7a4b2a', x, z, 0, 0); continue; }
+        const frontBack = (z === z0 || z === z1) && (x === -1 || x === 1);
+        const side = (x === x0 || x === x1) && z === 0;
+        if (frontBack || (side && base === 0)) put('wall', 'glass', GLASS, x, z, base);
+        else put('wall', 'brick', BRICK, x, z, base);
+      }
+    }
+  }
+  for (let x = x0; x <= x1; x++) {
+    for (let z = z0; z <= z1; z++) put('flatroof', 'concrete', '#6b5249', x, z, 20);
+    put('pitchroof', 'brick', '#7a3b2e', x, 0, 23, 0);
+  }
+  put('wall', 'brick', '#8e4535', 1, -1, 23);         // chimney
+  put('slab', 'concrete', '#b9bcbf', 0, 2, 0);        // front step
+  return items;
+}
+
+// Corner shop, 6 x 4: glass storefront, sign band, striped awning, flat roof.
+function buildShop() {
+  const { items, put } = templateBuilder();
+  const WALL = '#efe6d8', SIGN = '#2f6f9f';
+  const x0 = -3, x1 = 2, z0 = -2, z1 = 1;
+  for (let x = x0; x <= x1; x++) {
+    for (let z = z0; z <= z1; z++) {
+      if (x !== x0 && x !== x1 && z !== z0 && z !== z1) continue;
+      const front = z === z1;
+      // ground floor
+      if (front && x === -1) put('door', 'wood', SIGN, x, z, 0, 0);
+      else if (front) put('wall', 'glass', GLASS, x, z, 0);
+      else put('wall', 'concrete', WALL, x, z, 0);
+      // upper floor: sign band in front, windows on the sides
+      if (front) put('wall', 'concrete', SIGN, x, z, 10);
+      else if ((x === x0 || x === x1) && z === -1) put('wall', 'glass', GLASS, x, z, 10);
+      else put('wall', 'concrete', WALL, x, z, 10);
+    }
+  }
+  for (let x = x0; x <= x1; x++) {
+    for (let z = z0; z <= z1; z++) put('flatroof', 'concrete', '#7d8790', x, z, 20);
+    put('slab', 'concrete', x % 2 === 0 ? '#d94f3d' : '#f6f1e7', x, z1 + 1, 8);   // awning
+  }
+  return items;
+}
+
+// 3 x 3 tower, five floors: slab, glass walls with concrete corners, stairs in the core.
+function buildTower() {
+  const { items, put } = templateBuilder();
+  const STORY = 12;   // slab (2) + wall (10)
+  for (let s = 0; s < 5; s++) {
+    const b = s * STORY;
+    for (let x = -1; x <= 1; x++) {
+      for (let z = -1; z <= 1; z++) {
+        put('slab', 'concrete', '#9aa3ad', x, z, b);
+        if (x === 0 && z === 0) { put('stairs', 'wood', '#b0773f', x, z, b + 2, s % 4); continue; }
+        if (s === 0 && x === 0 && z === 1) { put('door', 'wood', '#3d332c', x, z, b + 2, 0); continue; }
+        const corner = x !== 0 && z !== 0;
+        if (corner) put('wall', 'concrete', '#5c6670', x, z, b + 2);
+        else put('wall', 'glass', GLASS, x, z, b + 2);
+      }
+    }
+  }
+  for (let x = -1; x <= 1; x++) {
+    for (let z = -1; z <= 1; z++) put('flatroof', 'concrete', '#4a525a', x, z, 5 * STORY);
+  }
+  return items;
+}
+
+const TEMPLATES = {
+  house: { name: 'small house', build: buildHouse },
+  shop:  { name: 'shop', build: buildShop },
+  tower: { name: '5-story tower', build: buildTower },
+};
+
+function loadTemplate(key) {
+  const t = TEMPLATES[key];
+  if (!t) return;
+  if (blocks.length &&
+      !confirm(`Replace your current build (${blocks.length} blocks) with the ${t.name}? You can undo this.`)) return;
+  const before = blocks.map(serialize);
+  [...blocks].forEach(b => removeBlock(b, { record: false }));
+  const after = t.build();
+  // Pop in from the ground up, with a little jitter so it feels built.
+  for (const item of after) {
+    addBlock(item, { record: false, delay: item.base * 0.014 + Math.random() * 0.08 });
+  }
+  history.push({ op: 'replace', before, after });
+  resetView();
+}
+
+const tplBtn = document.getElementById('templates-btn');
+const tplMenu = document.getElementById('templates-menu');
+
+function setMenu(open) {
+  tplMenu.hidden = !open;
+  tplBtn.setAttribute('aria-expanded', String(open));
+}
+
+tplBtn.addEventListener('click', () => setMenu(tplMenu.hidden));
+tplMenu.querySelectorAll('[data-template]').forEach(btn =>
+  btn.addEventListener('click', () => { setMenu(false); loadTemplate(btn.dataset.template); }));
+document.addEventListener('pointerdown', e => {
+  if (!tplMenu.hidden && !e.target.closest('.templates')) setMenu(false);
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
 
 // ---------------------------------------------------------------------------
 // HUD + persistence

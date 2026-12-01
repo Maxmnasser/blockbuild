@@ -76,6 +76,119 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Templates menu ---------- */
+.brand { z-index: 10; }
+
+.templates { position: relative; }
+
+.templates-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font: 600 12.5px/1 "Inter", system-ui, sans-serif;
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.1s;
+}
+
+.templates-btn:hover { filter: brightness(1.06); }
+.templates-btn:active { transform: scale(0.96); }
+
+.caret {
+  width: 0;
+  height: 0;
+  border: 4px solid transparent;
+  border-top-color: currentColor;
+  margin-top: 4px;
+  transition: transform 0.15s;
+}
+
+.templates-btn[aria-expanded="true"] .caret {
+  transform: rotate(180deg);
+  margin-top: -4px;
+}
+
+.templates-menu {
+  position: absolute;
+  top: calc(100% + 14px);
+  right: -14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(290px, calc(100vw - 32px));
+  padding: 8px;
+  background: #fff;
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.templates-menu[hidden] { display: none; }
+
+.templates-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.templates-menu button:hover,
+.templates-menu button:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.tpl-text { display: flex; flex-direction: column; gap: 3px; }
+.tpl-text b { font-size: 13.5px; font-weight: 600; }
+.tpl-text small { font-size: 12px; color: var(--muted); }
+
+.tpl-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background-color: #eef2f6;
+  background-repeat: no-repeat;
+}
+
+/* Little drawings of each template, made from gradients. */
+.tpl-house {
+  background-image:
+    linear-gradient(135deg, transparent 50%, #7a3b2e 50%),
+    linear-gradient(225deg, transparent 50%, #7a3b2e 50%),
+    linear-gradient(#b5523b, #b5523b);
+  background-size: 12px 10px, 12px 10px, 20px 13px;
+  background-position: 5px 6px, 17px 6px, 7px 16px;
+}
+
+.tpl-shop {
+  background-image:
+    repeating-linear-gradient(90deg, #d94f3d 0 4px, #f6f1e7 4px 8px),
+    linear-gradient(#9ad8ff, #9ad8ff),
+    linear-gradient(#2f6f9f, #2f6f9f);
+  background-size: 26px 6px, 22px 10px, 22px 5px;
+  background-position: 4px 13px, 6px 19px, 6px 8px;
+}
+
+.tpl-tower {
+  background-image: repeating-linear-gradient(#5c6670 0 2px, #9ad8ff 2px 5px);
+  background-size: 12px 26px;
+  background-position: 11px 4px;
+}
+
 /* ---------- Toolbar ---------- */
 .toolbar {
   position: fixed;
