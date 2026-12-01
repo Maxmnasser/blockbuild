@@ -137,6 +137,7 @@
 
   <div class="top-right">
     <div class="top-actions">
+      <button class="shot-btn help-btn" id="help-btn" title="Help and controls (?)" aria-label="Help and controls">?</button>
       <button class="shot-btn" id="shot-btn" title="Download a PNG of this view (P)" aria-label="Download screenshot">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z" />
@@ -170,6 +171,59 @@
     </aside>
   </div>
 
+  <dialog class="welcome" id="welcome" aria-labelledby="welcome-title">
+    <div class="welcome-card">
+      <div class="welcome-head">
+        <span class="logo logo-big" aria-hidden="true"></span>
+        <div>
+          <h1 id="welcome-title">BlockBuild</h1>
+          <p class="pitch">Snap together walls, windows and roofs to design little 3D buildings, right in your browser.</p>
+        </div>
+      </div>
+
+      <div class="guide">
+        <section>
+          <h2>Build</h2>
+          <ul>
+            <li><span class="keys"><kbd>Click</kbd></span> place a piece</li>
+            <li><span class="keys"><kbd>Right-click</kbd></span> remove it</li>
+            <li><span class="keys"><kbd>1</kbd>–<kbd>6</kbd></span> pick a shape</li>
+            <li><span class="keys"><kbd>R</kbd></span> rotate</li>
+            <li><span class="keys"><kbd>B</kbd><kbd>C</kbd><kbd>W</kbd><kbd>G</kbd></span> brick, concrete, wood, glass</li>
+            <li><span class="keys"><kbd>Ctrl</kbd>+<kbd>Z</kbd></span> undo</li>
+          </ul>
+        </section>
+        <section>
+          <h2>Look around</h2>
+          <ul>
+            <li><span class="keys"><kbd>Drag</kbd></span> orbit</li>
+            <li><span class="keys"><kbd>Scroll</kbd></span> zoom</li>
+            <li><span class="keys"><kbd>Shift</kbd>+<kbd>Drag</kbd></span> pan</li>
+          </ul>
+          <h2>Extras</h2>
+          <ul>
+            <li><span class="keys"><kbd>F</kbd></span> walk inside</li>
+            <li><span class="keys"><kbd>N</kbd></span> day / night</li>
+            <li><span class="keys"><kbd>P</kbd></span> screenshot</li>
+            <li><span class="keys"><kbd>?</kbd></span> this guide</li>
+          </ul>
+        </section>
+      </div>
+
+      <p class="touch-note">On a touchscreen: tap to place, use the Eraser to remove, drag to orbit, pinch to zoom.</p>
+
+      <div class="welcome-actions">
+        <div class="starters">
+          <span>Or start from</span>
+          <button data-start="house">House</button>
+          <button data-start="shop">Shop</button>
+          <button data-start="tower">Tower</button>
+        </div>
+        <button class="welcome-go" id="welcome-start" autofocus>Start building</button>
+      </div>
+    </div>
+  </dialog>
+
   <div class="flash" id="flash" aria-hidden="true"></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -191,6 +245,7 @@
     <span><b>N</b> day/night</span>
     <span><b>F</b> walk</span>
     <span><b>P</b> screenshot</span>
+    <span><b>?</b> help</span>
     <span><b>Drag</b> rotate</span>
     <span><b>Scroll</b> zoom</span>
     <span><b>Shift+drag</b> pan</span>

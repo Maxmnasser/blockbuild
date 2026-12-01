@@ -704,6 +704,7 @@ const KEYS = {
   'n': () => setNight(!nightTarget),
   'f': e => enterWalk(e),
   'p': () => takeScreenshot(),
+  '?': () => openHelp(),
   'b': () => setMaterial('brick'),
   'c': () => setMaterial('concrete'),
   'w': () => setMaterial('wood'),
@@ -712,6 +713,7 @@ const KEYS = {
 
 window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;
+  if (welcome.open) return;             // the dialog handles its own keys (Esc closes)
   if (walking) {                        // walk mode has its own keys
     const k = e.key.toLowerCase();
     if (k === 'n') setNight(!nightTarget);
@@ -1347,8 +1349,37 @@ function takeScreenshot() {
 
 document.getElementById('shot-btn').addEventListener('click', takeScreenshot);
 
+// Welcome / help: opens by itself on the first visit, then with "?" any time.
+const welcome = document.getElementById('welcome');
+const WELCOME_KEY = 'blockbuild:welcomed';
+
+function openHelp() {
+  if (walking || welcome.open) return;
+  setMenu(false);
+  hideGhost();
+  welcome.showModal();
+}
+
+function closeHelp() {
+  if (welcome.open) welcome.close();
+}
+
+welcome.addEventListener('close', () => {
+  try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* ignore */ }
+});
+// A click on the dialog element itself (not its card) is a click on the backdrop.
+welcome.addEventListener('click', e => { if (e.target === welcome) closeHelp(); });
+document.getElementById('welcome-start').addEventListener('click', closeHelp);
+welcome.querySelectorAll('[data-start]').forEach(btn =>
+  btn.addEventListener('click', () => { closeHelp(); loadTemplate(btn.dataset.start); }));
+document.getElementById('help-btn').addEventListener('click', openHelp);
+
+function firstVisit() {
+  try { return !localStorage.getItem(WELCOME_KEY); } catch { return true; }
+}
+
 function changed() {
-  countEl.textContent = `${blocks.length} block${blocks.length === 1 ? '' : 's'}`;
+  countEl.textContent =`${blocks.length} block${blocks.length === 1 ? '' : 's'}`;
   updateStats();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 250);
@@ -1419,3 +1450,4 @@ setNight(savedNight(), true);
 load();
 changed();
 fadeHint();
+if (firstVisit()) openHelp();

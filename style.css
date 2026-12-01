@@ -233,6 +233,174 @@ html, body {
   40% { transform: scale(1.18); color: var(--accent); }
 }
 
+.help-btn {
+  font: 700 17px/1 "Inter", system-ui, sans-serif;
+}
+
+/* ---------- Welcome / help dialog ---------- */
+.welcome {
+  width: min(600px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 20px;
+  background: var(--menu-bg);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(10, 20, 40, 0.35);
+  overflow: auto;
+}
+
+.welcome[open] { animation: welcome-in 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
+
+@keyframes welcome-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+}
+
+.welcome::backdrop {
+  background: rgba(15, 25, 40, 0.35);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.welcome-card { padding: 26px 26px 22px; }
+
+.welcome-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.logo-big {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+}
+
+.welcome h1 {
+  margin: 0 0 4px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.pitch {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.guide {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 4px 24px;
+}
+
+.guide h2 {
+  margin: 10px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.guide ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 13.5px;
+}
+
+.keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 92px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.guide kbd {
+  padding: 4px 7px;
+  font-size: 11.5px;
+  color: var(--text);
+  background: var(--tile);
+  border: 1px solid var(--panel-border);
+  border-bottom-width: 2px;
+}
+
+.touch-note {
+  margin: 14px 0 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--tile);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.starters button {
+  padding: 7px 11px;
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  background: var(--tile);
+  color: var(--text);
+  font: 500 12.5px/1 "Inter", system-ui, sans-serif;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.starters button:hover { background: var(--tile-hover); }
+
+.welcome-go {
+  padding: 11px 20px;
+  border: none;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font: 600 14px/1 "Inter", system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(255, 122, 69, 0.35);
+  transition: filter 0.15s, transform 0.1s;
+}
+
+.welcome-go:hover { filter: brightness(1.06); }
+.welcome-go:focus-visible { outline: 3px solid rgba(255, 122, 69, 0.4); outline-offset: 2px; }
+.welcome-go:active { transform: scale(0.97); }
+
+@media (max-width: 560px) {
+  .welcome-card { padding: 20px 18px 18px; }
+  .guide { grid-template-columns: 1fr; }
+  .welcome-go { width: 100%; }
+}
+
 /* Screenshot feedback */
 .flash {
   position: fixed;
