@@ -135,14 +135,43 @@
     </div>
   </nav>
 
-  <button class="walk-btn" id="walk-btn" title="Walk through your build (F)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="13" cy="4" r="2" fill="currentColor" stroke="none" />
-      <path d="M9.5 21l2.5-6.5 3 3V22M12 14.5l1-5.5-3.5 1.5L7 13.5M13 9l2.5 3 3 .5" />
-    </svg>
-    Walk
-    <kbd>F</kbd>
-  </button>
+  <div class="top-right">
+    <div class="top-actions">
+      <button class="shot-btn" id="shot-btn" title="Download a PNG of this view (P)" aria-label="Download screenshot">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z" />
+          <circle cx="12" cy="13" r="3.4" />
+        </svg>
+      </button>
+      <button class="walk-btn" id="walk-btn" title="Walk through your build (F)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="13" cy="4" r="2" fill="currentColor" stroke="none" />
+          <path d="M9.5 21l2.5-6.5 3 3V22M12 14.5l1-5.5-3.5 1.5L7 13.5M13 9l2.5 3 3 .5" />
+        </svg>
+        Walk
+        <kbd>F</kbd>
+      </button>
+    </div>
+
+    <aside class="stats" aria-label="Build stats">
+      <div class="stat">
+        <span class="stat-value" id="stat-blocks">0</span>
+        <span class="stat-label">Blocks</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" id="stat-floors">0</span>
+        <span class="stat-label">Floors</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" id="stat-area">0</span>
+        <span class="stat-label">Footprint</span>
+        <span class="stat-sub" id="stat-dims">cells</span>
+      </div>
+    </aside>
+  </div>
+
+  <div class="flash" id="flash" aria-hidden="true"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <div class="walk-ui" id="walk-ui" hidden>
     <div class="crosshair" aria-hidden="true"></div>
@@ -161,6 +190,7 @@
     <span><b>R</b> / <b>Shift+R</b> rotate</span>
     <span><b>N</b> day/night</span>
     <span><b>F</b> walk</span>
+    <span><b>P</b> screenshot</span>
     <span><b>Drag</b> rotate</span>
     <span><b>Scroll</b> zoom</span>
     <span><b>Shift+drag</b> pan</span>

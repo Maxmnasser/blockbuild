@@ -91,3 +91,7 @@ Every prompt used to build this project, in order.
 ## Prompt 21 — 2026-12-01
 
 > Add a walk-through mode: a first-person view at street level, using WASD to move and the mouse to look, with Esc to exit. Commit as "v8: walk mode" and push.
+
+## Prompt 22 — 2026-12-01
+
+> Add a stats panel showing block count, number of floors and footprint area, and a screenshot button that downloads a PNG of the current view. Commit as "v9: stats and screenshot" and push.

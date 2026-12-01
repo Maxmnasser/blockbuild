@@ -703,6 +703,7 @@ const KEYS = {
   'r': e => rotate(e.shiftKey ? -1 : 1),
   'n': () => setNight(!nightTarget),
   'f': e => enterWalk(e),
+  'p': () => takeScreenshot(),
   'b': () => setMaterial('brick'),
   'c': () => setMaterial('concrete'),
   'w': () => setMaterial('wood'),
@@ -712,7 +713,9 @@ const KEYS = {
 window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;
   if (walking) {                        // walk mode has its own keys
-    if (e.key.toLowerCase() === 'n') setNight(!nightTarget);
+    const k = e.key.toLowerCase();
+    if (k === 'n') setNight(!nightTarget);
+    if (k === 'p') takeScreenshot();    // first-person shots work too
     return;
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -1247,8 +1250,106 @@ const countEl = document.getElementById('count');
 const hintEl = document.getElementById('hint');
 let saveTimer = null;
 
+// Stats: block count, floors (storeys of walls/doors/stairs, grouping starts
+// less than 0.8 of a wall apart so a wall on a slab is the same floor; pieces
+// standing on a roof, like chimneys, don't count), and footprint (grid cells
+// covered seen from above, plus overall width x depth).
+const statEls = {
+  blocks: document.getElementById('stat-blocks'),
+  floors: document.getElementById('stat-floors'),
+  area: document.getElementById('stat-area'),
+  dims: document.getElementById('stat-dims'),
+};
+const STOREY_PIECES = new Set(['wall', 'door', 'stairs']);
+
+function computeStats() {
+  const cells = new Set();
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const starts = new Set();
+  const roofTops = new Set();
+  for (const b of blocks) {
+    if (b.shape === 'flatroof' || b.shape === 'pitchroof') roofTops.add(`${b.x}:${b.z}:${b.base + b.h}`);
+  }
+  for (const b of blocks) {
+    cells.add(`${b.x}:${b.z}`);
+    minX = Math.min(minX, b.x); maxX = Math.max(maxX, b.x);
+    minZ = Math.min(minZ, b.z); maxZ = Math.max(maxZ, b.z);
+    if (STOREY_PIECES.has(b.shape) && !roofTops.has(`${b.x}:${b.z}:${b.base}`)) starts.add(b.base);
+  }
+  let floors = 0, floorStart = -Infinity;
+  for (const base of [...starts].sort((a, b) => a - b)) {
+    if (base >= floorStart + 8) { floors++; floorStart = base; }
+  }
+  return {
+    blocks: blocks.length,
+    floors,
+    area: cells.size,
+    width: blocks.length ? maxX - minX + 1 : 0,
+    depth: blocks.length ? maxZ - minZ + 1 : 0,
+  };
+}
+
+function setStat(el, value) {
+  const text = String(value);
+  if (el.textContent === text) return;
+  el.textContent = text;
+  el.classList.remove('bump');
+  void el.offsetWidth;        // restart the little bump animation
+  el.classList.add('bump');
+}
+
+function updateStats() {
+  const s = computeStats();
+  setStat(statEls.blocks, s.blocks);
+  setStat(statEls.floors, s.floors);
+  setStat(statEls.area, s.area);
+  statEls.dims.textContent = s.area ? `cells · ${s.width} × ${s.depth}` : 'cells';
+}
+
+// Screenshot: render one clean frame (no hover preview) and download it as PNG.
+const flashEl = document.getElementById('flash');
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+
+function showToast(text) {
+  toastEl.textContent = text;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+}
+
+function timestamp() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+function takeScreenshot() {
+  const was = [ghost.visible, footprint.visible, arrow.visible];
+  hideGhost();
+  renderer.render(scene, camera);          // the canvas still holds this frame below
+  renderer.domElement.toBlob(blob => {
+    [ghost.visible, footprint.visible, arrow.visible] = was;
+    if (!blob) { showToast('Screenshot failed'); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `blockbuild-${timestamp()}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showToast('Screenshot saved');
+  }, 'image/png');
+  flashEl.classList.remove('go');
+  void flashEl.offsetWidth;
+  flashEl.classList.add('go');
+}
+
+document.getElementById('shot-btn').addEventListener('click', takeScreenshot);
+
 function changed() {
   countEl.textContent = `${blocks.length} block${blocks.length === 1 ? '' : 's'}`;
+  updateStats();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 250);
 }
