@@ -1,0 +1,17 @@
+# BlockBuild — Prompt Log
+
+Every prompt used to build this project, in order.
+
+---
+
+## Prompt 1 — 2026-12-01
+
+> Build a simple browser-based 3D building designer called BlockBuild, using plain HTML, CSS and JavaScript with Three.js loaded from a CDN. No build tools or frameworks, so it can be hosted on GitHub Pages as-is. Show a 3D ground grid with an orbiting camera (drag to rotate, scroll to zoom). Add a side toolbar with a few block types: wall, floor slab and glass window. Clicking a grid cell or the face of an existing block places the selected block there, snapped to the grid. Right-click removes a block. Keep it clean, simple and fun to use. Also create prompts.md and log this prompt in it. After each future prompt I give you, append that prompt too.
+
+## Prompt 2 — 2026-12-01
+
+> Start the local server and give me the link to open.
+
+## Prompt 3 — 2026-12-01
+
+> Add .claude/ to .gitignore. Then commit everything with the message "v1: initial BlockBuild". Create a public GitHub repo called blockbuild, and push to it.

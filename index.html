@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BlockBuild</title>
+  <meta name="description" content="A tiny browser-based 3D building designer." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <header class="brand">
+    <span class="logo" aria-hidden="true"></span>
+    <span class="brand-name">BlockBuild</span>
+    <span class="count" id="count">0 blocks</span>
+  </header>
+
+  <nav class="toolbar" aria-label="Tools">
+    <button class="tool active" data-tool="wall" title="Wall (1)">
+      <span class="swatch swatch-wall"></span>
+      <span class="tool-label">Wall</span>
+      <kbd>1</kbd>
+    </button>
+    <button class="tool" data-tool="slab" title="Floor slab (2)">
+      <span class="swatch swatch-slab"></span>
+      <span class="tool-label">Floor slab</span>
+      <kbd>2</kbd>
+    </button>
+    <button class="tool" data-tool="glass" title="Glass window (3)">
+      <span class="swatch swatch-glass"></span>
+      <span class="tool-label">Glass</span>
+      <kbd>3</kbd>
+    </button>
+    <div class="divider"></div>
+    <button class="tool" data-tool="erase" title="Eraser (4)">
+      <span class="swatch swatch-erase"></span>
+      <span class="tool-label">Eraser</span>
+      <kbd>4</kbd>
+    </button>
+    <div class="divider"></div>
+    <div class="actions">
+      <button class="action" id="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button class="action" id="reset-view" title="Reset camera">View</button>
+      <button class="action danger" id="clear" title="Remove all blocks">Clear</button>
+    </div>
+  </nav>
+
+  <div class="hint" id="hint">
+    <span><b>Click</b> place</span>
+    <span><b>Right-click</b> remove</span>
+    <span><b>Drag</b> rotate</span>
+    <span><b>Scroll</b> zoom</span>
+    <span><b>Shift+drag</b> pan</span>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
