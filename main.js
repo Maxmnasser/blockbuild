@@ -602,11 +602,17 @@ const canvas = renderer.domElement;
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 canvas.addEventListener('pointerdown', e => {
-  down = { x: e.clientX, y: e.clientY, button: e.button, shift: e.shiftKey };
+  if (walking) return;
+  down ={ x: e.clientX, y: e.clientY, button: e.button, shift: e.shiftKey };
   dragging = false;
 });
 
 canvas.addEventListener('pointermove', e => {
+  if (walking) {
+    // No pointer lock (e.g. inside some embeds): drag to look instead.
+    if (!locked && (e.buttons & 1)) look(e.movementX, e.movementY);
+    return;
+  }
   lastPointer = e;
   if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) dragging = true;
   updateGhost(e);
@@ -696,6 +702,7 @@ const KEYS = {
   'e': () => setTool('erase'),
   'r': e => rotate(e.shiftKey ? -1 : 1),
   'n': () => setNight(!nightTarget),
+  'f': e => enterWalk(e),
   'b': () => setMaterial('brick'),
   'c': () => setMaterial('concrete'),
   'w': () => setMaterial('wood'),
@@ -704,6 +711,10 @@ const KEYS = {
 
 window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;
+  if (walking) {                        // walk mode has its own keys
+    if (e.key.toLowerCase() === 'n') setNight(!nightTarget);
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     undo();
@@ -1023,6 +1034,213 @@ function savedNight() {
 }
 
 // ---------------------------------------------------------------------------
+// Walk mode: first person at street level. WASD/arrows move, the mouse looks
+// (pointer lock; drag-to-look if the browser refuses the lock), Shift runs,
+// Space jumps, Esc exits. A wall is 1 unit tall, so the walker is toy-sized.
+// ---------------------------------------------------------------------------
+const WALK = {
+  eye: 0.68,        // eye height above the feet
+  height: 0.8,      // head clearance
+  radius: 0.2,
+  step: 0.36,       // highest ledge you can step onto (slabs, stair steps)
+  speed: 2.6,
+  run: 5,
+  jump: 4.2,
+  gravity: 14,
+  look: 0.0022,     // radians per pixel of mouse movement
+  bound: HALF + 6,  // how far past the build pad you may wander
+};
+
+let walking = false;
+let locked = false;
+let yaw = 0, pitch = 0;
+const walker = { x: 0, z: 0, y: 0, vy: 0, grounded: true };
+const walkKeys = new Set();
+const saved = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: camera.fov };
+const walkUI = document.getElementById('walk-ui');
+
+// Top surface of a block at world point (x, z): stairs follow their steps.
+function solidTop(b, x, z) {
+  const bottom = b.base * TICK;
+  if (b.shape !== 'stairs') return bottom + b.h * TICK;
+  const dx = x - (b.x + 0.5), dz = z - (b.z + 0.5);
+  const a = (b.rot || 0) * (Math.PI / 2);
+  const lz = dx * Math.sin(a) + dz * Math.cos(a);            // world -> piece space
+  const i = THREE.MathUtils.clamp(Math.floor((lz + 0.5) * 4), 0, 3);
+  return bottom + (b.h * TICK * (i + 1)) / 4;
+}
+
+// Blocks whose cell touches the walker's circle at (x, z), with the closest
+// point of that cell (used to sample stairs).
+function blocksNear(x, z) {
+  const r = WALK.radius, out = [];
+  for (const b of blocks) {
+    if (b.shape === 'door') continue;                          // doors stand open
+    const px = THREE.MathUtils.clamp(x, b.x, b.x + 1);
+    const pz = THREE.MathUtils.clamp(z, b.z, b.z + 1);
+    if ((px - x) ** 2 + (pz - z) ** 2 < r * r) out.push({ b, px, pz });
+  }
+  return out;
+}
+
+function blockedAt(x, z, feet) {
+  if (Math.abs(x) > WALK.bound || Math.abs(z) > WALK.bound) return true;
+  for (const { b, px, pz } of blocksNear(x, z)) {
+    const bottom = b.base * TICK;
+    if (solidTop(b, px, pz) > feet + WALK.step && bottom < feet + WALK.height) return true;
+  }
+  return false;
+}
+
+// Highest surface you could be standing on (ground or a low enough block).
+function supportAt(x, z, feet) {
+  let best = 0;
+  for (const { b, px, pz } of blocksNear(x, z)) {
+    const top = solidTop(b, px, pz);
+    if (top <= feet + WALK.step + 1e-4 && top > best) best = top;
+  }
+  return best;
+}
+
+// Lowest block bottom above your head (stops jumps at ceilings).
+function ceilingAt(x, z, feet) {
+  let best = Infinity;
+  for (const { b } of blocksNear(x, z)) {
+    const bottom = b.base * TICK;
+    if (bottom >= feet + WALK.height - 0.05 && bottom < best) best = bottom;
+  }
+  return best;
+}
+
+let entryEvent = null;   // the key event that opened walk mode (so it doesn't also close it)
+
+function enterWalk(e = null) {
+  if (walking) return;
+  entryEvent = e;
+  setMenu(false);
+  saved.pos.copy(camera.position);
+  saved.target.copy(controls.target);
+  saved.fov = camera.fov;
+
+  // Start on the side of the build the orbit camera was looking from, facing it.
+  let dx = camera.position.x - controls.target.x, dz = camera.position.z - controls.target.z;
+  const len = Math.hypot(dx, dz) || 1;
+  dx /= len; dz /= len;
+  let reach = 0;
+  for (const b of blocks) reach = Math.max(reach, Math.hypot(b.x + 0.5, b.z + 0.5) + 0.8);
+  let d = THREE.MathUtils.clamp(Math.max(reach + 2.5, 6), 0, WALK.bound - 1);
+  while (d < WALK.bound - 1 && blockedAt(dx * d, dz * d, 0)) d += 0.5;
+  walker.x = dx * d;
+  walker.z = dz * d;
+  walker.y = supportAt(walker.x, walker.z, 0);
+  walker.vy = 0;
+  yaw = Math.atan2(dx, dz);   // face back toward the centre
+  pitch = -0.08;
+
+  walking = true;
+  walkKeys.clear();
+  controls.enabled = false;
+  hideGhost();
+  camera.fov = 70;
+  camera.updateProjectionMatrix();
+  document.documentElement.classList.add('walking');
+  walkUI.hidden = false;
+  placeWalkCamera();
+
+  try {
+    const p = canvas.requestPointerLock();
+    if (p && p.catch) p.catch(() => {});      // falls back to drag-to-look
+  } catch { /* ignore */ }
+}
+
+function exitWalk() {
+  if (!walking) return;
+  walking = false;
+  walkKeys.clear();
+  if (document.pointerLockElement) document.exitPointerLock();
+  camera.fov = saved.fov;
+  camera.updateProjectionMatrix();
+  camera.position.copy(saved.pos);
+  controls.target.copy(saved.target);
+  controls.enabled = true;
+  controls.update();
+  document.documentElement.classList.remove('walking');
+  walkUI.hidden = true;
+}
+
+function placeWalkCamera() {
+  camera.position.set(walker.x, walker.y + WALK.eye, walker.z);
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+}
+
+function look(mx, my) {
+  yaw -= mx * WALK.look;
+  pitch = THREE.MathUtils.clamp(pitch - my * WALK.look, -1.45, 1.45);
+}
+
+document.addEventListener('pointerlockchange', () => {
+  const nowLocked = document.pointerLockElement === canvas;
+  if (locked && !nowLocked && walking) exitWalk();   // Esc released the lock
+  locked = nowLocked;
+});
+
+document.addEventListener('mousemove', e => {
+  if (walking && locked) look(e.movementX, e.movementY);
+});
+
+const WALK_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'ShiftLeft', 'ShiftRight', 'Space']);
+
+window.addEventListener('keydown', e => {
+  if (!walking || e === entryEvent) return;
+  if (WALK_CODES.has(e.code)) {
+    e.preventDefault();
+    walkKeys.add(e.code);
+    if (e.code === 'Space' && walker.grounded) { walker.vy = WALK.jump; walker.grounded = false; }
+  }
+  if (e.key === 'Escape' || e.code === 'KeyF') exitWalk();
+});
+window.addEventListener('keyup', e => walkKeys.delete(e.code));
+window.addEventListener('blur', () => walkKeys.clear());
+
+function tickWalk(dt) {
+  const k = c => walkKeys.has(c);
+  const f = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
+  const s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
+  if (f || s) {
+    const speed = (k('ShiftLeft') || k('ShiftRight') ? WALK.run : WALK.speed) * dt;
+    // forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw)
+    let mx = -Math.sin(yaw) * f + Math.cos(yaw) * s;
+    let mz = -Math.cos(yaw) * f - Math.sin(yaw) * s;
+    const n = Math.hypot(mx, mz);
+    mx = (mx / n) * speed;
+    mz = (mz / n) * speed;
+    // Move one axis at a time so you slide along walls instead of sticking.
+    if (!blockedAt(walker.x + mx, walker.z, walker.y)) walker.x += mx;
+    if (!blockedAt(walker.x, walker.z + mz, walker.y)) walker.z += mz;
+  }
+
+  // Step up onto low ledges, otherwise fall under gravity.
+  const support = supportAt(walker.x, walker.z, walker.y);
+  if (walker.vy <= 0 && support >= walker.y - 1e-4) {
+    walker.y = support;
+    walker.vy = 0;
+    walker.grounded = true;
+  } else {
+    walker.vy -= WALK.gravity * dt;
+    let next = walker.y + walker.vy * dt;
+    const ceil = ceilingAt(walker.x, walker.z, walker.y);
+    if (next + WALK.height > ceil) { next = ceil - WALK.height; walker.vy = 0; }
+    if (next <= support) { next = support; walker.vy = 0; walker.grounded = true; }
+    else walker.grounded = false;
+    walker.y = next;
+  }
+  placeWalkCamera();
+}
+
+document.getElementById('walk-btn').addEventListener('click', () => enterWalk());
+
+// ---------------------------------------------------------------------------
 // HUD + persistence
 // ---------------------------------------------------------------------------
 const countEl = document.getElementById('count');
@@ -1089,7 +1307,8 @@ renderer.setAnimationLoop(() => {
   tickAnims(dt);
   tickDayNight(dt);
   pulseGhost(clock.elapsedTime);
-  controls.update();
+  if (walking) tickWalk(dt);
+  else controls.update();   // (OrbitControls would fight the walk camera)
   renderer.render(scene, camera);
 });
 

@@ -87,3 +87,7 @@ Every prompt used to build this project, in order.
 ## Prompt 20 — 2026-12-01
 
 > Add a day/night toggle with realistic sun lighting and shadows by day, and moonlight plus glowing windows at night. Commit as "v7: day/night" and push.
+
+## Prompt 21 — 2026-12-01
+
+> Add a walk-through mode: a first-person view at street level, using WASD to move and the mouse to look, with Esc to exit. Commit as "v8: walk mode" and push.
