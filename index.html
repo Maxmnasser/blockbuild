@@ -58,6 +58,7 @@
   </header>
 
   <nav class="toolbar" aria-label="Tools">
+    <button class="sheet-handle" id="sheet-handle" aria-label="Show or hide more tools" aria-expanded="true"></button>
     <div class="section-label">Shape</div>
     <div class="group shapes">
       <button class="tool active" data-tool="wall" title="Wall (1)">
@@ -104,6 +105,7 @@
 
     <div class="divider"></div>
     <div class="section-label">Material</div>
+    <div class="look-row">
     <div class="group materials">
       <button class="material active" data-material="brick" title="Brick (B)">
         <span class="chip chip-brick"></span>Brick
@@ -126,6 +128,7 @@
         <span class="color-hex" id="color-hex">#B5523B</span>
       </span>
     </label>
+    </div>
 
     <div class="divider"></div>
     <div class="actions">
@@ -210,7 +213,7 @@
         </section>
       </div>
 
-      <p class="touch-note">On a touchscreen: tap to place, use the Eraser to remove, drag to orbit, pinch to zoom.</p>
+      <p class="touch-note">On a phone or tablet: <b>tap</b> to place, <b>long-press</b> a block to remove it, <b>drag</b> to orbit, <b>pinch</b> to zoom and drag with <b>two fingers</b> to pan.</p>
 
       <div class="welcome-actions">
         <div class="starters">
@@ -239,6 +242,14 @@
   </div>
 
   <div class="hint" id="hint">
+    <span class="hint-touch">
+      <span><b>Tap</b> place</span>
+      <span><b>Long-press</b> remove</span>
+      <span><b>Drag</b> orbit</span>
+      <span><b>Pinch</b> zoom</span>
+      <span><b>Two fingers</b> pan</span>
+    </span>
+    <span class="hint-mouse">
     <span><b>Click</b> place</span>
     <span><b>Right-click</b> remove</span>
     <span><b>R</b> / <b>Shift+R</b> rotate</span>
@@ -246,6 +257,7 @@
     <span><b>F</b> walk</span>
     <span><b>P</b> screenshot</span>
     <span><b>?</b> help</span>
+    </span>
     <span><b>Drag</b> rotate</span>
     <span><b>Scroll</b> zoom</span>
     <span><b>Shift+drag</b> pan</span>

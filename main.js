@@ -60,6 +60,7 @@ controls.minDistance = 4;
 controls.maxDistance = 70;
 controls.maxPolarAngle = Math.PI / 2 - 0.04;
 controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: null };
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };   // pinch zooms, two fingers pan
 controls.target.set(0, 0, 0);
 controls.update();
 
@@ -531,20 +532,25 @@ function hideGhost() {
   arrow.visible = false;
 }
 
+// Red "this one goes" highlight around an existing block (eraser, long-press).
+function ghostOnBlock(b) {
+  ghost.geometry = geos[b.shape];
+  ghostEdges.geometry = edgeGeos[b.shape];
+  positionMesh(ghost, b);
+  ghost.scale.setScalar(1.06);
+  styleGhost(null, GHOST_BAD, 0.35);
+  ghost.visible = true;
+  footprint.visible = false;
+  arrow.visible = false;
+}
+
 function updateGhost(event) {
   if (!event || dragging) { hideGhost(); return; }
 
   if (tool === 'erase') {
     const b = blockUnder(event);
-    if (!b) { hideGhost(); return; }
-    ghost.geometry = geos[b.shape];
-    ghostEdges.geometry = edgeGeos[b.shape];
-    positionMesh(ghost, b);
-    ghost.scale.setScalar(1.06);
-    styleGhost(null, GHOST_BAD, 0.35);
-    ghost.visible = true;
-    footprint.visible = false;
-    arrow.visible = false;
+    if (b) ghostOnBlock(b);
+    else hideGhost();
     return;
   }
 
@@ -601,10 +607,59 @@ const canvas = renderer.domElement;
 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
+// Mouse: click places, right-click removes, hover shows the preview.
+// Touch: tap places (the preview shows under your finger while it's down),
+// long-press removes, one-finger drag orbits, two fingers pinch-zoom and pan.
+const TOUCH_SLOP = 10;        // px a finger may wobble and still count as a tap
+const HOLD_HINT = 250;        // ms before the long-press target turns red
+const LONG_PRESS = 550;       // ms to remove
+const activePointers = new Set();
+let holdTimers = [];
+let longPressed = false;
+
+function clearHold() {
+  holdTimers.forEach(clearTimeout);
+  holdTimers = [];
+}
+
+function endTouchPreview() {
+  lastPointer = null;
+  hideGhost();
+}
+
 canvas.addEventListener('pointerdown', e => {
   if (walking) return;
-  down ={ x: e.clientX, y: e.clientY, button: e.button, shift: e.shiftKey };
+  activePointers.add(e.pointerId);
+  if (activePointers.size > 1) {        // second finger: this is a pinch/pan, not a tap
+    down = null;
+    clearHold();
+    hideGhost();
+    return;
+  }
+  down = { x: e.clientX, y: e.clientY, button: e.button, shift: e.shiftKey, touch: e.pointerType === 'touch' };
   dragging = false;
+  longPressed = false;
+
+  if (down.touch) {
+    lastPointer = e;
+    updateGhost(e);
+    const at = { clientX: e.clientX, clientY: e.clientY };
+    holdTimers.push(setTimeout(() => {
+      if (!down || dragging) return;
+      const b = blockUnder(at);
+      if (b) ghostOnBlock(b);           // "keep holding to remove this"
+    }, HOLD_HINT));
+    holdTimers.push(setTimeout(() => {
+      if (!down || dragging) return;
+      longPressed = true;
+      const b = blockUnder(at);
+      hideGhost();
+      if (b) {
+        removeBlock(b);
+        if (navigator.vibrate) navigator.vibrate(25);
+      }
+    }, LONG_PRESS));
+  }
 });
 
 canvas.addEventListener('pointermove', e => {
@@ -613,30 +668,50 @@ canvas.addEventListener('pointermove', e => {
     if (!locked && (e.buttons & 1)) look(e.movementX, e.movementY);
     return;
   }
+  if (e.pointerType === 'touch' && !down) return;   // stray finger during a pinch
   lastPointer = e;
-  if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) dragging = true;
-  updateGhost(e);
+  const slop = e.pointerType === 'touch' ? TOUCH_SLOP : 5;
+  if (down && !dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) > slop) {
+    dragging = true;
+    clearHold();
+  }
+  if (!longPressed) updateGhost(e);
   fadeHint();
 });
 
 canvas.addEventListener('pointerleave', () => { hideGhost(); lastPointer = null; });
 
-canvas.addEventListener('pointerup', e => {
-  if (!down) return;
-  const wasClick = !dragging;
-  const { button, shift } = down;
+canvas.addEventListener('pointercancel', e => {
+  activePointers.delete(e.pointerId);
+  clearHold();
   down = null;
   dragging = false;
-  if (!wasClick || shift) { updateGhost(e); return; }
+  hideGhost();
+});
 
-  if (button === 2 || (button === 0 && tool === 'erase')) {
-    const b = blockUnder(e);
-    if (b) removeBlock(b);
-  } else if (button === 0) {
-    const t = placementTarget(e, tool);
-    if (t && t.ok) addBlock({ shape: tool, material, color, rot, x: t.x, z: t.z, base: t.base });
+canvas.addEventListener('pointerup', e => {
+  activePointers.delete(e.pointerId);
+  clearHold();
+  if (!down) {
+    if (e.pointerType === 'touch') endTouchPreview();
+    return;
   }
-  updateGhost(e);
+  const wasClick = !dragging && !longPressed;
+  const { button, shift, touch } = down;
+  down = null;
+  dragging = false;
+
+  if (wasClick && !shift) {
+    if (button === 2 || (button === 0 && tool === 'erase')) {
+      const b = blockUnder(e);
+      if (b) removeBlock(b);
+    } else if (button === 0) {
+      const t = placementTarget(e, tool);
+      if (t && t.ok) addBlock({ shape: tool, material, color, rot, x: t.x, z: t.z, base: t.base });
+    }
+  }
+  if (touch) endTouchPreview();         // no hover on touch, so don't leave a ghost behind
+  else updateGhost(e);
 });
 
 // Toolbar: shapes
@@ -652,6 +727,13 @@ function setTool(name) {
   updateGhost(lastPointer);
 }
 toolButtons.forEach(btn => btn.addEventListener('click', () => setTool(btn.dataset.tool)));
+
+// Phone bottom sheet: the handle folds it down to just the shape row.
+const sheetHandle = document.getElementById('sheet-handle');
+sheetHandle.addEventListener('click', () => {
+  const collapsed = toolbar.classList.toggle('collapsed');
+  sheetHandle.setAttribute('aria-expanded', String(!collapsed));
+});
 
 // Rotation
 const rotateBtn = document.getElementById('rotate');

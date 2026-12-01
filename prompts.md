@@ -99,3 +99,7 @@ Every prompt used to build this project, in order.
 ## Prompt 23 — 2026-12-01
 
 > Add a welcome screen with the BlockBuild name, a one-line pitch and a quick controls guide, plus a "?" button to reopen it. Commit as "v10: welcome and help" and push.
+
+## Prompt 24 — 2026-12-01
+
+> Make BlockBuild work on phones and tablets: tap to place, long-press to remove, pinch to zoom, and a toolbar that fits small screens. Commit as "v11: mobile support" and push.

@@ -1016,42 +1016,120 @@ kbd {
 .hint b { color: var(--text); font-weight: 600; }
 .hint.faded { opacity: 0.35; }
 
-/* ---------- Phone layout ---------- */
+/* ---------- Touch-friendly basics (all sizes) ---------- */
+html { -webkit-tap-highlight-color: transparent; }
+button, label, .tool, .material { touch-action: manipulation; }
+#app canvas { -webkit-touch-callout: none; }
+
+/* Desktop defaults for the pieces the phone layout rearranges. */
+.sheet-handle { display: none; }
+.look-row { display: flex; flex-direction: column; gap: 6px; }
+.hint-touch { display: none; }
+.hint-mouse { display: contents; }
+
+/* Phones and tablets without a mouse: touch hints, no keyboard badges, no walk mode
+   (it needs WASD + mouse). */
+@media (hover: none) and (pointer: coarse) {
+  .hint-mouse { display: none; }
+  .hint-touch { display: contents; }
+  .toolbar kbd, .walk-btn { display: none; }
+}
+
+/* ---------- Phone layout: a compact bottom sheet ---------- */
 @media (max-width: 640px) {
   .toolbar {
     top: auto;
-    bottom: 16px;
-    left: 16px;
-    right: 16px;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
     width: auto;
-    max-height: 55vh;
-    transform: none;
-    padding: 8px;
+    max-height: none;
+    overflow: visible;
+    padding: 2px 8px 8px;
+    gap: 6px;
+    border-radius: 18px;
   }
 
-  .shapes { grid-template-columns: repeat(4, 1fr); gap: 4px; }
-  .shapes .tool { font-size: 11px; padding: 7px 2px 6px; gap: 4px; }
+  /* Grab handle: tap to fold the sheet down to just the shape row. */
+  .sheet-handle {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    height: 18px;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+  }
 
-  .tool {
-    flex: 1 1 0;
-    flex-direction: column;
+  .sheet-handle::before {
+    content: "";
+    width: 38px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--muted);
+    opacity: 0.45;
+  }
+
+  /* Shapes: one swipeable row. */
+  .shapes {
+    display: flex;
+    flex-direction: row;
+    gap: 6px;
+    margin: 0 -8px;
+    padding: 0 8px 2px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .shapes::-webkit-scrollbar { display: none; }
+
+  .shapes .tool {
+    flex: 0 0 68px;
+    scroll-snap-align: start;
     gap: 4px;
-    padding: 6px 4px;
+    padding: 9px 2px 7px;
     font-size: 11px;
-    text-align: center;
   }
 
-  .materials { grid-template-columns: repeat(4, 1fr); gap: 4px; }
-  .material { flex-direction: column; gap: 4px; padding: 6px 2px; font-size: 11px; }
+  /* Materials and the color swatch share one row. */
+  .look-row { flex-direction: row; gap: 6px; }
+  .materials { flex: 1; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .material {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 50px;
+    padding: 6px 2px;
+    font-size: 11px;
+  }
+  .color-row { flex: none; margin: 0; padding: 0 9px; }
+  .color-text { display: none; }
+  .color-row input[type="color"] { width: 32px; height: 32px; }
 
-  .tool kbd, .divider, .section-label, .count { display: none; }
-  .walk-btn { display: none; }   /* walk mode needs a keyboard and mouse */
-  .top-right { top: 64px; right: 12px; flex-direction: row-reverse; align-items: flex-start; }
+  .action { padding: 11px 0; }
+
+  .toolbar.collapsed .look-row,
+  .toolbar.collapsed .actions { display: none; }
+
+  .tool kbd, .divider, .section-label, .count, .walk-btn, .hint { display: none; }
+
+  .brand { top: 8px; left: 8px; padding: 8px 10px; gap: 8px; }
+  .top-right { top: 62px; right: 8px; flex-direction: row-reverse; align-items: flex-start; gap: 6px; }
   .stats { padding: 5px; gap: 3px; }
   .stat { min-width: 0; padding: 4px 8px; }
   .stat-value { font-size: 15px; }
   .stat-label { font-size: 9.5px; }
   .stat-sub { display: none; }
+}
+
+/* Phones turned sideways: keep the side toolbar but make room. */
+@media (max-height: 500px) and (min-width: 641px) {
+  .brand { top: 8px; left: 8px; }
+  .toolbar { top: 60px; left: 8px; max-height: calc(100vh - 68px); }
+  .top-right { top: 8px; right: 8px; }
   .hint { display: none; }
-  .brand { top: 12px; left: 12px; }
 }
