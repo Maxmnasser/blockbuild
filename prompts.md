@@ -69,3 +69,17 @@ Every prompt used to build this project, in order.
 ## Prompt 16 — 2026-12-01
 
 > Show a semi-transparent ghost preview of the selected block where it will be placed when hovering. Commit as "v4: placement preview" and push.
+
+## Prompt 17 — 2026-12-01
+
+> Let users press R to rotate the selected piece 90 degrees before placing it, and show the current rotation in the toolbar. Commit as "v5: rotation" and push.
+
+## Prompt 18 — 2026-12-01
+
+> Build v5 extras
+
+*(interrupted by the next prompt)*
+
+## Prompt 19 — 2026-12-01
+
+> Add a Templates menu with 3 one-click starter buildings: small house, shop with awning, and 5-story tower. Commit as "v6: templates" and push.

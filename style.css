@@ -232,6 +232,8 @@ kbd {
   transform: rotate(-35deg);
 }
 
+.toolbar.rotate-off #rotate { opacity: 0.45; }
+
 .deg {
   margin-left: 4px;
   font-size: 12px;

@@ -16,8 +16,8 @@ const STORAGE_KEY = 'blockbuild:v1';
 const SHAPES = {
   wall:    { h: 10 },
   slab:    { h: 2 },
-  door:    { h: 10, rotates: true },
-  stairs:  { h: 10, rotates: true },
+  door:    { h: 10, rotates: true, arrow: true },   // arrow = show facing on the preview
+  stairs:  { h: 10, rotates: true, arrow: true },
   flatroof:  { h: 3 },
   pitchroof: { h: 5, rotates: true },
 };
@@ -494,11 +494,33 @@ footprint.renderOrder = 1;
 footprint.visible = false;
 scene.add(footprint);
 
+// Facing arrow drawn on the footprint for doors and stairs (points toward +z at rot 0).
+const arrowShape = new THREE.Shape();
+arrowShape.moveTo(-0.07, -0.3);
+arrowShape.lineTo(0.07, -0.3);
+arrowShape.lineTo(0.07, 0.1);
+arrowShape.lineTo(0.2, 0.1);
+arrowShape.lineTo(0, 0.38);
+arrowShape.lineTo(-0.2, 0.1);
+arrowShape.lineTo(-0.07, 0.1);
+arrowShape.closePath();
+const arrowGeo = new THREE.ShapeGeometry(arrowShape);
+arrowGeo.rotateX(Math.PI / 2);   // lie flat, tip toward +z
+const arrowMat = new THREE.MeshBasicMaterial({
+  color: GHOST_EDGE, transparent: true, opacity: 0.9, depthWrite: false, depthTest: false,
+  side: THREE.DoubleSide,
+});
+const arrow = new THREE.Mesh(arrowGeo, arrowMat);
+arrow.renderOrder = 4;   // drawn over the ghost so it's never hidden under the piece
+arrow.visible = false;
+scene.add(arrow);
+
 let ghostOpacity = 0.5;   // base opacity; the render loop pulses around it
 
 function hideGhost() {
   ghost.visible = false;
   footprint.visible = false;
+  arrow.visible = false;
 }
 
 function updateGhost(event) {
@@ -514,6 +536,7 @@ function updateGhost(event) {
     styleGhost(null, GHOST_BAD, 0.35);
     ghost.visible = true;
     footprint.visible = false;
+    arrow.visible = false;
     return;
   }
 
@@ -530,6 +553,11 @@ function updateGhost(event) {
   footprintMat.color.set(t.ok ? GHOST_EDGE : GHOST_BAD);
   ghost.visible = true;
   footprint.visible = true;
+
+  arrow.visible = !!SHAPES[tool].arrow;
+  arrow.position.set(t.x + 0.5, t.base * TICK + 0.01, t.z + 0.5);
+  arrow.rotation.y = rot * (Math.PI / 2);
+  arrowMat.color.set(t.ok ? GHOST_EDGE : GHOST_BAD);
 }
 
 /** mat = a MATERIALS key for a real preview, or null for the plain red "no" look. */
@@ -604,6 +632,9 @@ function setTool(name) {
   tool = name;
   if (name !== 'erase') lastShape = name;
   toolButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.tool === name));
+  // Dim Rotate for pieces that look the same at every angle.
+  const rotates = !!(SHAPES[name] && SHAPES[name].rotates);
+  toolbar.classList.toggle('rotate-off', !rotates);
   updateGhost(lastPointer);
 }
 toolButtons.forEach(btn => btn.addEventListener('click', () => setTool(btn.dataset.tool)));
@@ -611,14 +642,16 @@ toolButtons.forEach(btn => btn.addEventListener('click', () => setTool(btn.datas
 // Rotation
 const rotateBtn = document.getElementById('rotate');
 const rotateDeg = document.getElementById('rotate-deg');
-function rotate() {
-  rot = (rot + 1) % 4;
+let turns = 0;              // unbounded, so the icon always spins the way you pressed
+function rotate(dir = 1) {
+  rot = (rot + dir + 4) % 4;
+  turns += dir;
   rotateDeg.textContent = `${rot * 90}°`;
-  rotateBtn.style.setProperty('--turn', `${rot * 90}deg`);
+  rotateBtn.style.setProperty('--turn', `${turns * 90}deg`);
   if (tool === 'erase') setTool(lastShape);
   updateGhost(lastPointer);
 }
-rotateBtn.addEventListener('click', rotate);
+rotateBtn.addEventListener('click', e => rotate(e.shiftKey ? -1 : 1));
 
 // Toolbar: materials + color
 const materialButtons = document.querySelectorAll('.material');
@@ -653,7 +686,7 @@ const KEYS = {
   '5': () => setTool('flatroof'),
   '6': () => setTool('pitchroof'),
   'e': () => setTool('erase'),
-  'r': rotate,
+  'r': e => rotate(e.shiftKey ? -1 : 1),
   'b': () => setMaterial('brick'),
   'c': () => setMaterial('concrete'),
   'w': () => setMaterial('wood'),
@@ -669,7 +702,7 @@ window.addEventListener('keydown', e => {
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const action = KEYS[e.key.toLowerCase()];
-  if (action) action();
+  if (action) action(e);
 });
 
 document.getElementById('undo').addEventListener('click', undo);
@@ -771,6 +804,7 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
+setTool('wall');
 setMaterial('brick');
 load();
 changed();
