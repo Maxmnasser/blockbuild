@@ -47,3 +47,17 @@ Every prompt used to build this project, in order.
 ## Prompt 11 — 2026-12-01
 
 > Commit the working tree changes with a sensible message.
+
+## Prompt 12 — 2026-12-01
+
+> Yes, push it
+
+## Prompt 13 — 2026-12-01
+
+> Run git log --oneline and list every commit. Tell me how many are feature changes (not setup or prompt-log-only commits).
+
+## Prompt 14 — 2026-12-01
+
+> Add a color picker to the toolbar so users can choose a block's color, plus material presets (brick, concrete, wood, glass). Glass should be semi-transparent. Commit as "v2: colors and materials" and push.
+>
+> 2.

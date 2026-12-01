@@ -10,12 +10,21 @@ const TICK = 0.1;             // vertical snap unit (world units)
 const MAX_HEIGHT = 300;       // in ticks (30 world units)
 const STORAGE_KEY = 'blockbuild:v1';
 
-// Block heights are in ticks so a thin slab and a full wall share one grid.
-const TYPES = {
-  wall:  { h: 10, color: 0xefe3d1, edge: 0x9a8467 },
-  slab:  { h: 2,  color: 0xa4acb5, edge: 0x5f6873 },
-  glass: { h: 10, color: 0x9ad8ff, edge: 0x2f7fc1 },
+// Shapes: heights are in ticks so a thin slab and a full wall share one grid.
+const SHAPES = {
+  wall: { h: 10 },
+  slab: { h: 2 },
 };
+
+// Material presets. `color` is the default tint picked with the preset.
+const MATERIALS = {
+  brick:    { color: '#b5523b', roughness: 0.9 },
+  concrete: { color: '#b9bcbf', roughness: 0.95 },
+  wood:     { color: '#b0773f', roughness: 0.7 },
+  glass:    { color: '#9ad8ff' },
+};
+
+const HEX = /^#[0-9a-f]{6}$/i;
 
 // ---------------------------------------------------------------------------
 // Scene setup
@@ -86,41 +95,137 @@ grid.position.y = 0.003;
 scene.add(grid);
 
 // ---------------------------------------------------------------------------
-// Block geometry & materials (shared)
+// Procedural textures (light grey patterns, tinted by the block color)
+// ---------------------------------------------------------------------------
+function canvasTexture(draw) {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  draw(g, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
+const shade = v => `rgb(${v},${v},${v})`;
+const rand = (a, b) => a + Math.random() * (b - a);
+
+const TEXTURES = {
+  brick: canvasTexture((g, s) => {
+    const rows = 4, rowH = s / rows, brickW = s / 2, mortar = 4;
+    g.fillStyle = shade(150);
+    g.fillRect(0, 0, s, s);
+    for (let r = 0; r < rows; r++) {
+      const offset = r % 2 ? brickW / 2 : 0;
+      for (let x = -brickW; x < s + brickW; x += brickW) {
+        g.fillStyle = shade(Math.round(rand(225, 255)));
+        g.fillRect(x + offset + mortar / 2, r * rowH + mortar / 2, brickW - mortar, rowH - mortar);
+      }
+    }
+  }),
+
+  concrete: canvasTexture((g, s) => {
+    g.fillStyle = shade(242);
+    g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 1400; i++) {
+      g.fillStyle = shade(Math.round(rand(195, 255)));
+      g.fillRect(rand(0, s), rand(0, s), rand(1, 2), rand(1, 2));
+    }
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle = shade(170);
+      g.beginPath();
+      g.arc(rand(0, s), rand(0, s), rand(0.8, 1.8), 0, Math.PI * 2);
+      g.fill();
+    }
+  }),
+
+  wood: canvasTexture((g, s) => {
+    const planks = 4, w = s / planks;
+    for (let p = 0; p < planks; p++) {
+      g.fillStyle = shade(Math.round(rand(228, 250)));
+      g.fillRect(p * w, 0, w, s);
+      // grain: wavy vertical lines
+      for (let i = 0; i < 7; i++) {
+        const x0 = p * w + rand(3, w - 3);
+        const amp = rand(0.6, 2), freq = rand(0.03, 0.08), phase = rand(0, 6);
+        g.strokeStyle = `rgba(0,0,0,${rand(0.06, 0.16).toFixed(2)})`;
+        g.lineWidth = rand(0.6, 1.4);
+        g.beginPath();
+        for (let y = 0; y <= s; y += 4) {
+          const x = x0 + Math.sin(y * freq + phase) * amp;
+          y === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+        }
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(0,0,0,0.28)';
+      g.fillRect(p * w, 0, 1.5, s);
+    }
+  }),
+};
+
+// ---------------------------------------------------------------------------
+// Geometry (per shape) & materials (cached per material + color)
 // ---------------------------------------------------------------------------
 const geos = {};
 const edgeGeos = {};
-const mats = {};
-const edgeMats = {};
-
-for (const [type, t] of Object.entries(TYPES)) {
-  geos[type] = new THREE.BoxGeometry(1, t.h * TICK, 1);
-  edgeGeos[type] = new THREE.EdgesGeometry(geos[type]);
-  edgeMats[type] = new THREE.LineBasicMaterial({ color: t.edge, transparent: true, opacity: type === 'glass' ? 0.9 : 0.55 });
+for (const [shape, s] of Object.entries(SHAPES)) {
+  geos[shape] = new THREE.BoxGeometry(1, s.h * TICK, 1);
+  edgeGeos[shape] = new THREE.EdgesGeometry(geos[shape]);
 }
 
-mats.wall = new THREE.MeshStandardMaterial({ color: TYPES.wall.color, roughness: 0.85 });
-mats.slab = new THREE.MeshStandardMaterial({ color: TYPES.slab.color, roughness: 0.9 });
-mats.glass = new THREE.MeshPhysicalMaterial({
-  color: TYPES.glass.color,
-  roughness: 0.05,
-  metalness: 0.1,
-  transparent: true,
-  opacity: 0.35,
-  depthWrite: false,
-  side: THREE.DoubleSide,
-});
+const matCache = new Map();
+const edgeCache = new Map();
+
+function surfaceMaterial(material, color) {
+  const k = `${material}|${color}`;
+  if (matCache.has(k)) return matCache.get(k);
+  let m;
+  if (material === 'glass') {
+    m = new THREE.MeshPhysicalMaterial({
+      color,
+      roughness: 0.05,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.35,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+  } else {
+    m = new THREE.MeshStandardMaterial({
+      color,
+      map: TEXTURES[material],
+      roughness: MATERIALS[material].roughness,
+    });
+  }
+  matCache.set(k, m);
+  return m;
+}
+
+function edgeMaterial(material, color) {
+  const k = `${material}|${color}`;
+  if (edgeCache.has(k)) return edgeCache.get(k);
+  const glass = material === 'glass';
+  const m = new THREE.LineBasicMaterial({
+    color: new THREE.Color(color).multiplyScalar(glass ? 0.55 : 0.5),
+    transparent: true,
+    opacity: glass ? 0.95 : 0.45,
+  });
+  edgeCache.set(k, m);
+  return m;
+}
 
 // ---------------------------------------------------------------------------
 // World state
 // ---------------------------------------------------------------------------
-/** @type {{type:string,x:number,z:number,base:number,h:number,mesh:THREE.Mesh}[]} */
+/** @type {{shape:string,material:string,color:string,x:number,z:number,base:number,h:number,mesh:THREE.Mesh}[]} */
 let blocks = [];
 const pickables = [];   // meshes the raycaster can hit (live blocks only)
 const animating = new Set();
 const history = [];     // undo stack
 
-function key(b) { return `${b.type}:${b.x}:${b.z}:${b.base}`; }
+function cellKey(b) { return `${b.x}:${b.z}:${b.base}`; }
 
 function overlaps(x, z, base, h) {
   return blocks.some(b => b.x === x && b.z === z && base < b.base + b.h && b.base < base + h);
@@ -131,12 +236,13 @@ function canPlace(x, z, base, h) {
     base >= 0 && base + h <= MAX_HEIGHT && !overlaps(x, z, base, h);
 }
 
-function makeMesh(type) {
-  const mesh = new THREE.Mesh(geos[type], mats[type]);
-  mesh.castShadow = type !== 'glass';
+function makeMesh(b) {
+  const glass = b.material === 'glass';
+  const mesh = new THREE.Mesh(geos[b.shape], surfaceMaterial(b.material, b.color));
+  mesh.castShadow = !glass;
   mesh.receiveShadow = true;
-  if (type === 'glass') mesh.renderOrder = 1;
-  mesh.add(new THREE.LineSegments(edgeGeos[type], edgeMats[type]));
+  if (glass) mesh.renderOrder = 1;
+  mesh.add(new THREE.LineSegments(edgeGeos[b.shape], edgeMaterial(b.material, b.color)));
   return mesh;
 }
 
@@ -145,8 +251,14 @@ function positionMesh(mesh, b) {
 }
 
 function addBlock(data, { animate = true, record = true } = {}) {
-  const b = { type: data.type, x: data.x, z: data.z, base: data.base, h: TYPES[data.type].h };
-  b.mesh = makeMesh(b.type);
+  const b = {
+    shape: data.shape,
+    material: data.material,
+    color: data.color.toLowerCase(),
+    x: data.x, z: data.z, base: data.base,
+    h: SHAPES[data.shape].h,
+  };
+  b.mesh = makeMesh(b);
   b.mesh.userData.block = b;
   positionMesh(b.mesh, b);
   scene.add(b.mesh);
@@ -168,12 +280,12 @@ function removeBlock(b, { animate = true, record = true } = {}) {
 }
 
 function serialize(b) {
-  return { type: b.type, x: b.x, z: b.z, base: b.base };
+  return { shape: b.shape, material: b.material, color: b.color, x: b.x, z: b.z, base: b.base };
 }
 
 function findBlock(data) {
-  const k = key(data);
-  return blocks.find(b => key(b) === k);
+  const k = cellKey(data);
+  return blocks.find(b => cellKey(b) === k);
 }
 
 // ---------------------------------------------------------------------------
@@ -224,11 +336,11 @@ function castFrom(event, objects) {
   return raycaster.intersectObjects(objects, false)[0] || null;
 }
 
-/** Where would a block of `type` go if placed under the pointer? */
-function placementTarget(event, type) {
+/** Where would a block of `shape` go if placed under the pointer? */
+function placementTarget(event, shape) {
   const hit = castFrom(event, [ground, ...pickables]);
   if (!hit) return null;
-  const h = TYPES[type].h;
+  const h = SHAPES[shape].h;
 
   if (hit.object === ground) {
     const x = Math.floor(hit.point.x);
@@ -256,17 +368,18 @@ function blockUnder(event) {
 }
 
 // ---------------------------------------------------------------------------
-// Ghost preview
+// Ghost preview (shows the chosen color; red when the spot is blocked)
 // ---------------------------------------------------------------------------
-const ghostMat = new THREE.MeshBasicMaterial({ color: 0xff7a45, transparent: true, opacity: 0.35, depthWrite: false });
+const ghostMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
+const ghostEdgeMat = new THREE.LineBasicMaterial({ color: 0xff7a45 });
 const ghost = new THREE.Mesh(geos.wall, ghostMat);
-const ghostEdges = new THREE.LineSegments(edgeGeos.wall, new THREE.LineBasicMaterial({ color: 0xff7a45 }));
+const ghostEdges = new THREE.LineSegments(edgeGeos.wall, ghostEdgeMat);
 ghost.add(ghostEdges);
 ghost.renderOrder = 2;
 ghost.visible = false;
 scene.add(ghost);
 
-const GHOST_OK = 0xff7a45;
+const GHOST_EDGE = 0xff7a45;
 const GHOST_BAD = 0xe5484d;
 
 function updateGhost(event) {
@@ -275,11 +388,11 @@ function updateGhost(event) {
   if (tool === 'erase') {
     const b = blockUnder(event);
     if (!b) { ghost.visible = false; return; }
-    ghost.geometry = geos[b.type];
-    ghostEdges.geometry = edgeGeos[b.type];
+    ghost.geometry = geos[b.shape];
+    ghostEdges.geometry = edgeGeos[b.shape];
     positionMesh(ghost, b);
     ghost.scale.setScalar(1.06);
-    setGhostColor(GHOST_BAD);
+    setGhost(GHOST_BAD, GHOST_BAD, 0.35);
     ghost.visible = true;
     return;
   }
@@ -290,19 +403,24 @@ function updateGhost(event) {
   ghostEdges.geometry = edgeGeos[tool];
   positionMesh(ghost, t);
   ghost.scale.setScalar(1.001);
-  setGhostColor(t.ok ? GHOST_OK : GHOST_BAD);
+  if (t.ok) setGhost(color, GHOST_EDGE, material === 'glass' ? 0.3 : 0.6);
+  else setGhost(GHOST_BAD, GHOST_BAD, 0.35);
   ghost.visible = true;
 }
 
-function setGhostColor(c) {
-  ghostMat.color.setHex(c);
-  ghostEdges.material.color.setHex(c);
+function setGhost(fill, edge, opacity) {
+  ghostMat.color.set(fill);
+  ghostMat.opacity = opacity;
+  ghostEdgeMat.color.set(edge);
 }
 
 // ---------------------------------------------------------------------------
 // Input
 // ---------------------------------------------------------------------------
-let tool = 'wall';
+let tool = 'wall';          // 'wall' | 'slab' | 'erase'
+let lastShape = 'wall';
+let material = 'brick';
+let color = MATERIALS.brick.color;
 let down = null;
 let dragging = false;
 let lastPointer = null;
@@ -338,30 +456,68 @@ canvas.addEventListener('pointerup', e => {
     if (b) removeBlock(b);
   } else if (button === 0) {
     const t = placementTarget(e, tool);
-    if (t && t.ok) addBlock({ type: tool, x: t.x, z: t.z, base: t.base });
+    if (t && t.ok) addBlock({ shape: tool, material, color, x: t.x, z: t.z, base: t.base });
   }
   updateGhost(e);
 });
 
-// Toolbar
+// Toolbar: shapes
+const toolbar = document.querySelector('.toolbar');
 const toolButtons = document.querySelectorAll('.tool');
 function setTool(name) {
   tool = name;
+  if (name !== 'erase') lastShape = name;
   toolButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.tool === name));
   updateGhost(lastPointer);
 }
 toolButtons.forEach(btn => btn.addEventListener('click', () => setTool(btn.dataset.tool)));
 
-const TOOL_KEYS = { '1': 'wall', '2': 'slab', '3': 'glass', '4': 'erase', 'e': 'erase' };
+// Toolbar: materials + color
+const materialButtons = document.querySelectorAll('.material');
+const colorInput = document.getElementById('color');
+const colorHex = document.getElementById('color-hex');
+
+function setMaterial(name) {
+  material = name;
+  materialButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.material === name));
+  toolbar.classList.toggle('glass-pick', name === 'glass');
+  setColor(MATERIALS[name].color);
+}
+
+function setColor(hex) {
+  color = hex.toLowerCase();
+  colorInput.value = color;
+  colorHex.textContent = color.toUpperCase();
+  document.documentElement.style.setProperty('--pick', color);
+  if (tool === 'erase') setTool(lastShape); // picking a look means you want to build
+  updateGhost(lastPointer);
+}
+
+materialButtons.forEach(btn => btn.addEventListener('click', () => setMaterial(btn.dataset.material)));
+colorInput.addEventListener('input', () => setColor(colorInput.value));
+
+// Keyboard
+const KEYS = {
+  '1': () => setTool('wall'),
+  '2': () => setTool('slab'),
+  '3': () => setTool('erase'),
+  'e': () => setTool('erase'),
+  'b': () => setMaterial('brick'),
+  'c': () => setMaterial('concrete'),
+  'w': () => setMaterial('wood'),
+  'g': () => setMaterial('glass'),
+};
 
 window.addEventListener('keydown', e => {
+  if (e.target instanceof HTMLInputElement) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     undo();
     return;
   }
-  const name = TOOL_KEYS[e.key.toLowerCase()];
-  if (name) setTool(name);
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const action = KEYS[e.key.toLowerCase()];
+  if (action) action();
 });
 
 document.getElementById('undo').addEventListener('click', undo);
@@ -387,7 +543,7 @@ function undo() {
     }
   } else {
     for (const item of last.items) {
-      if (canPlace(item.x, item.z, item.base, TYPES[item.type].h)) addBlock(item, { record: false });
+      if (canPlace(item.x, item.z, item.base, SHAPES[item.shape].h)) addBlock(item, { record: false });
     }
   }
   updateGhost(lastPointer);
@@ -410,12 +566,28 @@ function save() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(blocks.map(serialize))); } catch { /* ignore */ }
 }
 
+// v1 saves stored { type: 'wall' | 'slab' | 'glass' }; map them onto shape + material + color.
+const V1_TYPES = {
+  wall:  { shape: 'wall', material: 'concrete', color: '#efe3d1' },
+  slab:  { shape: 'slab', material: 'concrete', color: '#a4acb5' },
+  glass: { shape: 'wall', material: 'glass',    color: '#9ad8ff' },
+};
+
+function normalize(item) {
+  if (!item || typeof item !== 'object') return null;
+  const data = item.type ? { ...V1_TYPES[item.type], x: item.x, z: item.z, base: item.base } : item;
+  const valid = SHAPES[data.shape] && MATERIALS[data.material] && HEX.test(data.color) &&
+    [data.x, data.z, data.base].every(Number.isInteger);
+  return valid ? data : null;
+}
+
 function load() {
   let data = [];
   try { data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { data = []; }
   if (!Array.isArray(data)) return;
-  for (const item of data) {
-    if (item && TYPES[item.type] && canPlace(item.x, item.z, item.base, TYPES[item.type].h)) {
+  for (const raw of data) {
+    const item = normalize(raw);
+    if (item && canPlace(item.x, item.z, item.base, SHAPES[item.shape].h)) {
       addBlock(item, { animate: false, record: false });
     }
   }
@@ -445,6 +617,7 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
+setMaterial('brick');
 load();
 changed();
 fadeHint();

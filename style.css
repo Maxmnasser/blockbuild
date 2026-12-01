@@ -86,7 +86,9 @@ html, body {
   flex-direction: column;
   gap: 6px;
   padding: 10px;
-  width: 172px;
+  width: 196px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
@@ -141,9 +143,10 @@ kbd {
   border-radius: 5px;
 }
 
+/* Shape swatches are tinted with the current pick (set from main.js). */
 .swatch-wall {
-  background: #efe3d1;
-  border: 2px solid #9a8467;
+  background: var(--pick, #b5523b);
+  border: 2px solid rgba(0, 0, 0, 0.35);
 }
 
 .swatch-slab::before {
@@ -154,23 +157,13 @@ kbd {
   top: 8px;
   height: 8px;
   border-radius: 3px;
-  background: #a4acb5;
-  border: 2px solid #6c7580;
+  background: var(--pick, #b5523b);
+  border: 2px solid rgba(0, 0, 0, 0.35);
 }
 
-.swatch-glass {
-  background: linear-gradient(135deg, rgba(150, 215, 255, 0.85), rgba(190, 235, 255, 0.5));
-  border: 2px solid #3d86c6;
-}
-
-.swatch-glass::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 2px;
-  height: 100%;
-  background: #3d86c6;
+.toolbar.glass-pick .swatch-wall,
+.toolbar.glass-pick .swatch-slab::before {
+  opacity: 0.55;
 }
 
 .swatch-erase {
@@ -219,6 +212,131 @@ kbd {
 .action:hover { background: rgba(30, 42, 54, 0.12); }
 .action.danger:hover { background: var(--danger); color: #fff; }
 
+/* ---------- Sections ---------- */
+.section-label {
+  padding: 2px 6px 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ---------- Material presets ---------- */
+.materials {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.material {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  background: rgba(30, 42, 54, 0.05);
+  color: var(--text);
+  font: 500 12.5px/1 "Inter", system-ui, sans-serif;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+.material:hover { background: rgba(30, 42, 54, 0.1); }
+.material:active { transform: scale(0.96); }
+
+.material.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.chip {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.25);
+}
+
+.chip-brick {
+  background-color: #b5523b;
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.35) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.35) 1px, transparent 1px);
+  background-size: 100% 6px, 9px 6px;
+}
+
+.chip-concrete {
+  background-color: #b9bcbf;
+  background-image: radial-gradient(rgba(0, 0, 0, 0.25) 0.7px, transparent 1px);
+  background-size: 4px 4px;
+}
+
+.chip-wood {
+  background-color: #b0773f;
+  background-image: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 4px);
+}
+
+.chip-glass {
+  background: linear-gradient(135deg, rgba(150, 215, 255, 0.9), rgba(200, 238, 255, 0.45));
+  box-shadow: inset 0 0 0 1.5px #3d86c6;
+}
+
+/* ---------- Color picker ---------- */
+.color-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(30, 42, 54, 0.05);
+  cursor: pointer;
+}
+
+.color-row:hover { background: rgba(30, 42, 54, 0.1); }
+
+.color-row input[type="color"] {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+
+.color-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.color-row input[type="color"]::-webkit-color-swatch {
+  border: 1.5px solid rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+}
+.color-row input[type="color"]::-moz-color-swatch {
+  border: 1.5px solid rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+}
+
+.color-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.color-name { font-size: 13px; font-weight: 500; }
+
+.color-hex {
+  font: 500 11.5px/1 ui-monospace, "SF Mono", Consolas, monospace;
+  color: var(--muted);
+}
+
 /* ---------- Hint bar ---------- */
 .hint {
   position: fixed;
@@ -254,23 +372,26 @@ kbd {
     left: 16px;
     right: 16px;
     width: auto;
+    max-height: 55vh;
     transform: none;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: space-between;
+    padding: 8px;
   }
+
+  .shapes { flex-direction: row; }
 
   .tool {
     flex: 1 1 0;
     flex-direction: column;
     gap: 4px;
-    padding: 8px 4px;
+    padding: 6px 4px;
     font-size: 11px;
     text-align: center;
   }
 
-  .tool kbd, .divider { display: none; }
-  .actions { flex-basis: 100%; }
+  .materials { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .material { flex-direction: column; gap: 4px; padding: 6px 2px; font-size: 11px; }
+
+  .tool kbd, .divider, .section-label { display: none; }
   .hint { display: none; }
   .brand { top: 12px; left: 12px; }
 }

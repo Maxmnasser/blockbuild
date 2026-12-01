@@ -28,27 +28,50 @@
   </header>
 
   <nav class="toolbar" aria-label="Tools">
-    <button class="tool active" data-tool="wall" title="Wall (1)">
-      <span class="swatch swatch-wall"></span>
-      <span class="tool-label">Wall</span>
-      <kbd>1</kbd>
-    </button>
-    <button class="tool" data-tool="slab" title="Floor slab (2)">
-      <span class="swatch swatch-slab"></span>
-      <span class="tool-label">Floor slab</span>
-      <kbd>2</kbd>
-    </button>
-    <button class="tool" data-tool="glass" title="Glass window (3)">
-      <span class="swatch swatch-glass"></span>
-      <span class="tool-label">Glass</span>
-      <kbd>3</kbd>
-    </button>
+    <div class="section-label">Shape</div>
+    <div class="group shapes">
+      <button class="tool active" data-tool="wall" title="Wall (1)">
+        <span class="swatch swatch-wall"></span>
+        <span class="tool-label">Wall</span>
+        <kbd>1</kbd>
+      </button>
+      <button class="tool" data-tool="slab" title="Floor slab (2)">
+        <span class="swatch swatch-slab"></span>
+        <span class="tool-label">Floor slab</span>
+        <kbd>2</kbd>
+      </button>
+      <button class="tool" data-tool="erase" title="Eraser (3 or E)">
+        <span class="swatch swatch-erase"></span>
+        <span class="tool-label">Eraser</span>
+        <kbd>3</kbd>
+      </button>
+    </div>
+
     <div class="divider"></div>
-    <button class="tool" data-tool="erase" title="Eraser (4)">
-      <span class="swatch swatch-erase"></span>
-      <span class="tool-label">Eraser</span>
-      <kbd>4</kbd>
-    </button>
+    <div class="section-label">Material</div>
+    <div class="group materials">
+      <button class="material active" data-material="brick" title="Brick (B)">
+        <span class="chip chip-brick"></span>Brick
+      </button>
+      <button class="material" data-material="concrete" title="Concrete (C)">
+        <span class="chip chip-concrete"></span>Concrete
+      </button>
+      <button class="material" data-material="wood" title="Wood (W)">
+        <span class="chip chip-wood"></span>Wood
+      </button>
+      <button class="material" data-material="glass" title="Glass (G)">
+        <span class="chip chip-glass"></span>Glass
+      </button>
+    </div>
+
+    <label class="color-row" title="Block color">
+      <input type="color" id="color" value="#b5523b" aria-label="Block color" />
+      <span class="color-text">
+        <span class="color-name">Color</span>
+        <span class="color-hex" id="color-hex">#B5523B</span>
+      </span>
+    </label>
+
     <div class="divider"></div>
     <div class="actions">
       <button class="action" id="undo" title="Undo (Ctrl+Z)">Undo</button>
