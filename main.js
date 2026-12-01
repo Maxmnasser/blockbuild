@@ -466,50 +466,87 @@ function blockUnder(event) {
 }
 
 // ---------------------------------------------------------------------------
-// Ghost preview (shows the chosen color; red when the spot is blocked)
+// Ghost preview: the selected piece in its real material and color, lit and
+// half see-through, with an outline that shows through other blocks and a
+// tinted footprint on the cell. Everything turns red when the spot is blocked.
 // ---------------------------------------------------------------------------
-const ghostMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
-const ghostEdgeMat = new THREE.LineBasicMaterial({ color: 0xff7a45 });
+const GHOST_EDGE = 0xff7a45;
+const GHOST_BAD = 0xe5484d;
+
+const ghostMat = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.85 });
+const ghostEdgeMat = new THREE.LineBasicMaterial({
+  color: GHOST_EDGE, transparent: true, opacity: 0.95, depthTest: false,
+});
 const ghost = new THREE.Mesh(geos.wall, ghostMat);
 const ghostEdges = new THREE.LineSegments(edgeGeos.wall, ghostEdgeMat);
+ghostEdges.renderOrder = 3;
 ghost.add(ghostEdges);
 ghost.renderOrder = 2;
 ghost.visible = false;
 scene.add(ghost);
 
-const GHOST_EDGE = 0xff7a45;
-const GHOST_BAD = 0xe5484d;
+const footprintMat = new THREE.MeshBasicMaterial({
+  color: GHOST_EDGE, transparent: true, opacity: 0.25, depthWrite: false,
+});
+const footprint = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.96), footprintMat);
+footprint.rotation.x = -Math.PI / 2;
+footprint.renderOrder = 1;
+footprint.visible = false;
+scene.add(footprint);
+
+let ghostOpacity = 0.5;   // base opacity; the render loop pulses around it
+
+function hideGhost() {
+  ghost.visible = false;
+  footprint.visible = false;
+}
 
 function updateGhost(event) {
-  if (!event || dragging) { ghost.visible = false; return; }
+  if (!event || dragging) { hideGhost(); return; }
 
   if (tool === 'erase') {
     const b = blockUnder(event);
-    if (!b) { ghost.visible = false; return; }
+    if (!b) { hideGhost(); return; }
     ghost.geometry = geos[b.shape];
     ghostEdges.geometry = edgeGeos[b.shape];
     positionMesh(ghost, b);
     ghost.scale.setScalar(1.06);
-    setGhost(GHOST_BAD, GHOST_BAD, 0.35);
+    styleGhost(null, GHOST_BAD, 0.35);
     ghost.visible = true;
+    footprint.visible = false;
     return;
   }
 
   const t = placementTarget(event, tool);
-  if (!t) { ghost.visible = false; return; }
+  if (!t) { hideGhost(); return; }
   ghost.geometry = geos[tool];
   ghostEdges.geometry = edgeGeos[tool];
   positionMesh(ghost, { ...t, rot });
   ghost.scale.setScalar(1.001);
-  if (t.ok) setGhost(color, GHOST_EDGE, material === 'glass' ? 0.3 : 0.6);
-  else setGhost(GHOST_BAD, GHOST_BAD, 0.35);
+  if (t.ok) styleGhost(material, color, material === 'glass' ? 0.35 : 0.55);
+  else styleGhost(null, GHOST_BAD, 0.35);
+
+  footprint.position.set(t.x + 0.5, t.base * TICK + 0.006, t.z + 0.5);
+  footprintMat.color.set(t.ok ? GHOST_EDGE : GHOST_BAD);
   ghost.visible = true;
+  footprint.visible = true;
 }
 
-function setGhost(fill, edge, opacity) {
+/** mat = a MATERIALS key for a real preview, or null for the plain red "no" look. */
+function styleGhost(mat, fill, opacity) {
+  const map = (mat && TEXTURES[mat]) || null;
+  if (ghostMat.map !== map) {
+    ghostMat.map = map;
+    ghostMat.needsUpdate = true;   // texture on/off changes the shader
+  }
   ghostMat.color.set(fill);
-  ghostMat.opacity = opacity;
-  ghostEdgeMat.color.set(edge);
+  ghostMat.roughness = mat === 'glass' ? 0.05 : 0.85;
+  ghostEdgeMat.color.set(mat ? GHOST_EDGE : GHOST_BAD);
+  ghostOpacity = opacity;
+}
+
+function pulseGhost(time) {
+  if (ghost.visible) ghostMat.opacity = ghostOpacity * (0.8 + 0.2 * Math.sin(time * 4));
 }
 
 // ---------------------------------------------------------------------------
@@ -540,7 +577,7 @@ canvas.addEventListener('pointermove', e => {
   fadeHint();
 });
 
-canvas.addEventListener('pointerleave', () => { ghost.visible = false; lastPointer = null; });
+canvas.addEventListener('pointerleave', () => { hideGhost(); lastPointer = null; });
 
 canvas.addEventListener('pointerup', e => {
   if (!down) return;
@@ -729,6 +766,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   tickAnims(dt);
+  pulseGhost(clock.elapsedTime);
   controls.update();
   renderer.render(scene, camera);
 });

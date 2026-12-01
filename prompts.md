@@ -65,3 +65,7 @@ Every prompt used to build this project, in order.
 ## Prompt 15 — 2026-12-01
 
 > Add new piece types: door, flat roof, pitched roof, and stairs, each with a simple 3D shape that fits the grid. Commit as "v3: doors, roofs, stairs" and push.
+
+## Prompt 16 — 2026-12-01
+
+> Show a semi-transparent ghost preview of the selected block where it will be placed when hovering. Commit as "v4: placement preview" and push.
