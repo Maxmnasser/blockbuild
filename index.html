@@ -40,10 +40,35 @@
         <span class="tool-label">Floor slab</span>
         <kbd>2</kbd>
       </button>
-      <button class="tool" data-tool="erase" title="Eraser (3 or E)">
+      <button class="tool" data-tool="door" title="Door (3)">
+        <span class="swatch swatch-door"></span>
+        <span class="tool-label">Door</span>
+        <kbd>3</kbd>
+      </button>
+      <button class="tool" data-tool="stairs" title="Stairs (4)">
+        <span class="swatch swatch-stairs"></span>
+        <span class="tool-label">Stairs</span>
+        <kbd>4</kbd>
+      </button>
+      <button class="tool" data-tool="flatroof" title="Flat roof (5)">
+        <span class="swatch swatch-flatroof"></span>
+        <span class="tool-label">Flat roof</span>
+        <kbd>5</kbd>
+      </button>
+      <button class="tool" data-tool="pitchroof" title="Pitched roof (6)">
+        <span class="swatch swatch-pitchroof"></span>
+        <span class="tool-label">Pitched roof</span>
+        <kbd>6</kbd>
+      </button>
+      <button class="tool" data-tool="erase" title="Eraser (E)">
         <span class="swatch swatch-erase"></span>
         <span class="tool-label">Eraser</span>
-        <kbd>3</kbd>
+        <kbd>E</kbd>
+      </button>
+      <button class="tool" id="rotate" title="Rotate piece (R)">
+        <span class="swatch swatch-rotate"></span>
+        <span class="tool-label">Rotate <span class="deg" id="rotate-deg">0°</span></span>
+        <kbd>R</kbd>
       </button>
     </div>
 
@@ -83,6 +108,7 @@
   <div class="hint" id="hint">
     <span><b>Click</b> place</span>
     <span><b>Right-click</b> remove</span>
+    <span><b>R</b> rotate</span>
     <span><b>Drag</b> rotate</span>
     <span><b>Scroll</b> zoom</span>
     <span><b>Shift+drag</b> pan</span>

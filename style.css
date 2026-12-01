@@ -79,16 +79,16 @@ html, body {
 /* ---------- Toolbar ---------- */
 .toolbar {
   position: fixed;
-  top: 50%;
+  top: 76px;
   left: 16px;
-  transform: translateY(-50%);
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 10px;
-  width: 196px;
-  max-height: calc(100vh - 32px);
+  width: 204px;
+  max-height: calc(100vh - 92px);
   overflow-y: auto;
+  overflow-x: hidden;
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
@@ -102,7 +102,7 @@ html, body {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 9px 10px;
+  padding: 6px 10px;
   border: 1.5px solid transparent;
   border-radius: 11px;
   background: transparent;
@@ -161,9 +161,82 @@ kbd {
   border: 2px solid rgba(0, 0, 0, 0.35);
 }
 
+.swatch-door::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  top: 1px;
+  bottom: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--pick, #b5523b);
+  border: 2px solid rgba(0, 0, 0, 0.35);
+}
+
+.swatch-door::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 12px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.swatch-stairs,
+.swatch-flatroof,
+.swatch-pitchroof {
+  background: var(--pick, #b5523b);
+  filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.6));
+  border-radius: 0;
+}
+
+.swatch-stairs {
+  clip-path: polygon(0 100%, 0 75%, 25% 75%, 25% 50%, 50% 50%, 50% 25%, 75% 25%, 75% 0, 100% 0, 100% 100%);
+}
+
+.swatch-flatroof {
+  clip-path: polygon(6% 38%, 94% 38%, 100% 62%, 0 62%);
+}
+
+.swatch-pitchroof {
+  clip-path: polygon(50% 18%, 100% 78%, 0 78%);
+}
+
 .toolbar.glass-pick .swatch-wall,
-.toolbar.glass-pick .swatch-slab::before {
+.toolbar.glass-pick .swatch-slab::before,
+.toolbar.glass-pick .swatch-door::before,
+.toolbar.glass-pick .swatch-stairs,
+.toolbar.glass-pick .swatch-flatroof,
+.toolbar.glass-pick .swatch-pitchroof {
   opacity: 0.55;
+}
+
+/* Rotate: an arrow-ish arc that turns with the current rotation. */
+.swatch-rotate {
+  border: 2.5px solid var(--muted);
+  border-right-color: transparent;
+  border-radius: 50%;
+  transform: rotate(var(--turn, 0deg));
+  transition: transform 0.2s;
+}
+
+.swatch-rotate::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: 1px;
+  border: 4px solid transparent;
+  border-left-color: var(--muted);
+  transform: rotate(-35deg);
+}
+
+.deg {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .swatch-erase {
@@ -226,6 +299,35 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* Shapes are compact tiles: icon over label, key hint in the corner. */
+.shapes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.shapes .tool {
+  position: relative;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 4px 7px;
+  font-size: 12.5px;
+  text-align: center;
+  background: rgba(30, 42, 54, 0.05);
+}
+
+.shapes .tool:hover { background: rgba(30, 42, 54, 0.1); }
+.shapes .tool.active { background: var(--accent-soft); }
+.shapes .tool-label { flex: none; }
+
+.shapes .tool kbd {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 2px 4px;
+  font-size: 9.5px;
 }
 
 /* ---------- Material presets ---------- */
@@ -340,14 +442,13 @@ kbd {
 /* ---------- Hint bar ---------- */
 .hint {
   position: fixed;
-  left: 50%;
+  right: 16px;
   bottom: 16px;
-  transform: translateX(-50%);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px 16px;
-  max-width: calc(100% - 32px);
+  max-width: min(440px, calc(100% - 264px));
   padding: 9px 16px;
   font-size: 12.5px;
   color: var(--muted);
@@ -377,7 +478,8 @@ kbd {
     padding: 8px;
   }
 
-  .shapes { flex-direction: row; }
+  .shapes { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .shapes .tool { font-size: 11px; padding: 7px 2px 6px; gap: 4px; }
 
   .tool {
     flex: 1 1 0;

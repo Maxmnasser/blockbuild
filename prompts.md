@@ -61,3 +61,7 @@ Every prompt used to build this project, in order.
 > Add a color picker to the toolbar so users can choose a block's color, plus material presets (brick, concrete, wood, glass). Glass should be semi-transparent. Commit as "v2: colors and materials" and push.
 >
 > 2.
+
+## Prompt 15 — 2026-12-01
+
+> Add new piece types: door, flat roof, pitched roof, and stairs, each with a simple 3D shape that fits the grid. Commit as "v3: doors, roofs, stairs" and push.

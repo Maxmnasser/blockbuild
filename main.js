@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -10,10 +11,15 @@ const TICK = 0.1;             // vertical snap unit (world units)
 const MAX_HEIGHT = 300;       // in ticks (30 world units)
 const STORAGE_KEY = 'blockbuild:v1';
 
-// Shapes: heights are in ticks so a thin slab and a full wall share one grid.
+// Shapes: each fills one grid cell. Heights are in ticks so thin and tall
+// pieces share one grid. `rotates` shapes face a direction (R key).
 const SHAPES = {
-  wall: { h: 10 },
-  slab: { h: 2 },
+  wall:    { h: 10 },
+  slab:    { h: 2 },
+  door:    { h: 10, rotates: true },
+  stairs:  { h: 10, rotates: true },
+  flatroof:  { h: 3 },
+  pitchroof: { h: 5, rotates: true },
 };
 
 // Material presets. `color` is the default tint picked with the preset.
@@ -168,11 +174,100 @@ const TEXTURES = {
 // ---------------------------------------------------------------------------
 // Geometry (per shape) & materials (cached per material + color)
 // ---------------------------------------------------------------------------
+// Every geometry is centred on the origin and fits a 1 x h x 1 cell.
+
+function box(w, h, d, x = 0, y = 0, z = 0) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  g.translate(x, y, z);
+  return g;
+}
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// Build flat-shaded geometry from convex polygons (vertices CCW seen from outside).
+// UVs are planar-projected so textures keep a sensible scale on slopes.
+function polyGeometry(faces) {
+  const pos = [], nor = [], uv = [];
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  for (const f of faces) {
+    const n = e1.subVectors(f[1], f[0]).cross(e2.subVectors(f[2], f[0])).normalize().clone();
+    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    const project = p => (ay >= ax && ay >= az) ? [p.x + 0.5, p.z + 0.5]
+      : (ax >= az) ? [p.z + 0.5, p.y + 0.5] : [p.x + 0.5, p.y + 0.5];
+    for (let i = 1; i < f.length - 1; i++) {
+      for (const p of [f[0], f[i], f[i + 1]]) {
+        pos.push(p.x, p.y, p.z);
+        nor.push(n.x, n.y, n.z);
+        uv.push(...project(p));
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
+const BUILDERS = {
+  wall: h => box(1, h, 1),
+  slab: h => box(1, h, 1),
+
+  // Frame (two posts + lintel) with a thin door panel and a knob; faces +z.
+  door: h => mergeGeometries([
+    box(0.1, h, 0.22, -0.45, 0, 0),
+    box(0.1, h, 0.22, 0.45, 0, 0),
+    box(0.8, 0.1, 0.22, 0, h / 2 - 0.05, 0),
+    box(0.8, h - 0.1, 0.08, 0, -0.05, 0),
+    box(0.07, 0.07, 0.16, 0.28, -0.08, 0),
+  ]),
+
+  // Four steps climbing toward +z.
+  stairs: h => {
+    const n = 4, d = 1 / n;
+    const steps = [];
+    for (let i = 0; i < n; i++) {
+      const sh = (h * (i + 1)) / n;
+      steps.push(box(1, sh, d, 0, -h / 2 + sh / 2, -0.5 + d / 2 + i * d));
+    }
+    return mergeGeometries(steps);
+  },
+
+  // A thin plate with bevelled edges, so tiled roofs read as panels.
+  flatroof: h => {
+    const b = 0.5, t = 0.46, y0 = -h / 2, y1 = h / 2;
+    const B = [V(-b, y0, -b), V(b, y0, -b), V(b, y0, b), V(-b, y0, b)];
+    const T = [V(-t, y1, t), V(t, y1, t), V(t, y1, -t), V(-t, y1, -t)];
+    return polyGeometry([
+      T,                                // top
+      B,                                // bottom
+      [B[3], B[2], T[1], T[0]],         // +z
+      [B[1], B[0], T[3], T[2]],         // -z
+      [B[2], B[1], T[2], T[1]],         // +x
+      [B[0], B[3], T[0], T[3]],         // -x
+    ]);
+  },
+
+  // Gable: ridge runs along x, so pieces in a row join into one roof.
+  pitchroof: h => {
+    const y0 = -h / 2, y1 = h / 2;
+    const A = V(-0.5, y0, -0.5), B = V(0.5, y0, -0.5), C = V(0.5, y0, 0.5), D = V(-0.5, y0, 0.5);
+    const R1 = V(-0.5, y1, 0), R2 = V(0.5, y1, 0);
+    return polyGeometry([
+      [D, C, R2, R1],   // south slope
+      [B, A, R1, R2],   // north slope
+      [A, D, R1],       // west gable
+      [C, B, R2],       // east gable
+      [A, B, C, D],     // bottom
+    ]);
+  },
+};
+
 const geos = {};
 const edgeGeos = {};
 for (const [shape, s] of Object.entries(SHAPES)) {
-  geos[shape] = new THREE.BoxGeometry(1, s.h * TICK, 1);
-  edgeGeos[shape] = new THREE.EdgesGeometry(geos[shape]);
+  geos[shape] = BUILDERS[shape](s.h * TICK);
+  edgeGeos[shape] = new THREE.EdgesGeometry(geos[shape], 20);
 }
 
 const matCache = new Map();
@@ -248,6 +343,7 @@ function makeMesh(b) {
 
 function positionMesh(mesh, b) {
   mesh.position.set(b.x + 0.5, (b.base + b.h / 2) * TICK, b.z + 0.5);
+  mesh.rotation.y = (b.rot || 0) * (Math.PI / 2);
 }
 
 function addBlock(data, { animate = true, record = true } = {}) {
@@ -255,6 +351,7 @@ function addBlock(data, { animate = true, record = true } = {}) {
     shape: data.shape,
     material: data.material,
     color: data.color.toLowerCase(),
+    rot: data.rot || 0,
     x: data.x, z: data.z, base: data.base,
     h: SHAPES[data.shape].h,
   };
@@ -280,7 +377,7 @@ function removeBlock(b, { animate = true, record = true } = {}) {
 }
 
 function serialize(b) {
-  return { shape: b.shape, material: b.material, color: b.color, x: b.x, z: b.z, base: b.base };
+  return { shape: b.shape, material: b.material, color: b.color, rot: b.rot, x: b.x, z: b.z, base: b.base };
 }
 
 function findBlock(data) {
@@ -349,7 +446,8 @@ function placementTarget(event, shape) {
   }
 
   const b = hit.object.userData.block;
-  const n = hit.face.normal; // boxes aren't rotated, so local == world
+  // Face normal in world space (pieces can be rotated; slopes count as "top").
+  const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
   let x = b.x, z = b.z, base;
 
   if (n.y > 0.5) base = b.base + b.h;           // top face: stack on top
@@ -401,7 +499,7 @@ function updateGhost(event) {
   if (!t) { ghost.visible = false; return; }
   ghost.geometry = geos[tool];
   ghostEdges.geometry = edgeGeos[tool];
-  positionMesh(ghost, t);
+  positionMesh(ghost, { ...t, rot });
   ghost.scale.setScalar(1.001);
   if (t.ok) setGhost(color, GHOST_EDGE, material === 'glass' ? 0.3 : 0.6);
   else setGhost(GHOST_BAD, GHOST_BAD, 0.35);
@@ -417,8 +515,9 @@ function setGhost(fill, edge, opacity) {
 // ---------------------------------------------------------------------------
 // Input
 // ---------------------------------------------------------------------------
-let tool = 'wall';          // 'wall' | 'slab' | 'erase'
+let tool = 'wall';          // a SHAPES key, or 'erase'
 let lastShape = 'wall';
+let rot = 0;                // quarter turns, 0-3
 let material = 'brick';
 let color = MATERIALS.brick.color;
 let down = null;
@@ -456,14 +555,14 @@ canvas.addEventListener('pointerup', e => {
     if (b) removeBlock(b);
   } else if (button === 0) {
     const t = placementTarget(e, tool);
-    if (t && t.ok) addBlock({ shape: tool, material, color, x: t.x, z: t.z, base: t.base });
+    if (t && t.ok) addBlock({ shape: tool, material, color, rot, x: t.x, z: t.z, base: t.base });
   }
   updateGhost(e);
 });
 
 // Toolbar: shapes
 const toolbar = document.querySelector('.toolbar');
-const toolButtons = document.querySelectorAll('.tool');
+const toolButtons = document.querySelectorAll('.tool[data-tool]');
 function setTool(name) {
   tool = name;
   if (name !== 'erase') lastShape = name;
@@ -471,6 +570,18 @@ function setTool(name) {
   updateGhost(lastPointer);
 }
 toolButtons.forEach(btn => btn.addEventListener('click', () => setTool(btn.dataset.tool)));
+
+// Rotation
+const rotateBtn = document.getElementById('rotate');
+const rotateDeg = document.getElementById('rotate-deg');
+function rotate() {
+  rot = (rot + 1) % 4;
+  rotateDeg.textContent = `${rot * 90}°`;
+  rotateBtn.style.setProperty('--turn', `${rot * 90}deg`);
+  if (tool === 'erase') setTool(lastShape);
+  updateGhost(lastPointer);
+}
+rotateBtn.addEventListener('click', rotate);
 
 // Toolbar: materials + color
 const materialButtons = document.querySelectorAll('.material');
@@ -500,8 +611,12 @@ colorInput.addEventListener('input', () => setColor(colorInput.value));
 const KEYS = {
   '1': () => setTool('wall'),
   '2': () => setTool('slab'),
-  '3': () => setTool('erase'),
+  '3': () => setTool('door'),
+  '4': () => setTool('stairs'),
+  '5': () => setTool('flatroof'),
+  '6': () => setTool('pitchroof'),
   'e': () => setTool('erase'),
+  'r': rotate,
   'b': () => setMaterial('brick'),
   'c': () => setMaterial('concrete'),
   'w': () => setMaterial('wood'),
@@ -578,7 +693,8 @@ function normalize(item) {
   const data = item.type ? { ...V1_TYPES[item.type], x: item.x, z: item.z, base: item.base } : item;
   const valid = SHAPES[data.shape] && MATERIALS[data.material] && HEX.test(data.color) &&
     [data.x, data.z, data.base].every(Number.isInteger);
-  return valid ? data : null;
+  if (!valid) return null;
+  return { ...data, rot: Number.isInteger(data.rot) ? ((data.rot % 4) + 4) % 4 : 0 };
 }
 
 function load() {
