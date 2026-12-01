@@ -63,8 +63,10 @@ controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, R
 controls.target.set(0, 0, 0);
 controls.update();
 
-// Lights
-scene.add(new THREE.HemisphereLight(0xffffff, 0xb9c7b0, 1.1));
+// Lights. `sun` is the shadow-casting key light: the sun by day, the moon by
+// night (see the Day / night section, which moves and recolors it).
+const hemi = new THREE.HemisphereLight(0xffffff, 0xb9c7b0, 1.1);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff4e5, 2.2);
 sun.position.set(14, 24, 9);
 sun.castShadow = true;
@@ -98,6 +100,7 @@ scene.add(ground);
 
 const grid = new THREE.GridHelper(GRID, GRID, 0xb6c4b8, 0xd3ddd2);
 grid.position.y = 0.003;
+grid.material.transparent = true;   // dimmed at night
 scene.add(grid);
 
 // ---------------------------------------------------------------------------
@@ -287,6 +290,7 @@ function surfaceMaterial(material, color) {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
+    styleGlass(m);   // windows glow if it's night
   } else {
     m = new THREE.MeshStandardMaterial({
       color,
@@ -691,6 +695,7 @@ const KEYS = {
   '6': () => setTool('pitchroof'),
   'e': () => setTool('erase'),
   'r': e => rotate(e.shiftKey ? -1 : 1),
+  'n': () => setNight(!nightTarget),
   'b': () => setMaterial('brick'),
   'c': () => setMaterial('concrete'),
   'w': () => setMaterial('wood'),
@@ -869,6 +874,155 @@ document.addEventListener('pointerdown', e => {
 window.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
 
 // ---------------------------------------------------------------------------
+// Day / night: a gradient sky, the key light swinging from sun to moon,
+// stars, and glass that glows warm from inside at night. Switching blends
+// everything over ~1 second.
+// ---------------------------------------------------------------------------
+const SKY_RADIUS = 300;
+const skyUniforms = { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() } };
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(SKY_RADIUS, 32, 16),
+  new THREE.ShaderMaterial({
+    uniforms: skyUniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    vertexShader: `
+      varying float vY;
+      void main() {
+        vY = normalize(position).y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 top;
+      uniform vec3 bottom;
+      varying float vY;
+      void main() {
+        float h = clamp(vY * 2.2, 0.0, 1.0);
+        gl_FragColor = vec4(mix(bottom, top, pow(h, 0.6)), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  })
+);
+sky.renderOrder = -1;
+scene.add(sky);
+
+// Stars: random points on the upper part of the sky dome.
+const starPositions = [];
+for (let i = 0; i < 700; i++) {
+  const y = 0.08 + 0.92 * Math.random();
+  const r = Math.sqrt(1 - y * y), a = Math.random() * Math.PI * 2, d = SKY_RADIUS - 10;
+  starPositions.push(Math.cos(a) * r * d, y * d, Math.sin(a) * r * d);
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
+  color: 0xffffff, size: 1.6, sizeAttenuation: false,
+  transparent: true, opacity: 0, depthWrite: false, fog: false,
+}));
+scene.add(stars);
+
+function skyDisc(color, radius) {
+  return new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 24, 12),
+    new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, fog: false })
+  );
+}
+
+const LOOK = {
+  day: {
+    top: '#5b9fe0', bottom: '#d6e8f4',
+    hemiSky: '#ffffff', hemiGround: '#b9c7b0', hemi: 1.1,
+    key: '#fff1dc', keyI: 2.3, keyPos: new THREE.Vector3(14, 24, 9),
+  },
+  night: {
+    top: '#040814', bottom: '#15213a',
+    hemiSky: '#7d93c8', hemiGround: '#1a2132', hemi: 0.5,
+    // Low moon in front of the default camera, so facades catch moonlight
+    // and shadows stretch long behind the buildings.
+    key: '#a9c0ff', keyI: 1.0, keyPos: new THREE.Vector3(-6, 15, 18),
+  },
+};
+for (const look of Object.values(LOOK)) {
+  for (const k of ['top', 'bottom', 'hemiSky', 'hemiGround', 'key']) look[k] = new THREE.Color(look[k]);
+}
+// The build pad and field darken a little at night so lit buildings stand out.
+const GROUND_DAY = ground.material.color.clone(), GROUND_NIGHT = new THREE.Color('#9aa6bb');
+const FIELD_DAY = field.material.color.clone(), FIELD_NIGHT = new THREE.Color('#7f8fa3');
+
+const sunDisc = skyDisc(0xfff3c4, 9);
+sunDisc.position.copy(LOOK.day.keyPos).normalize().multiplyScalar(SKY_RADIUS - 30);
+const moonDisc = skyDisc(0xe9eefc, 7);
+moonDisc.position.copy(LOOK.night.keyPos).normalize().multiplyScalar(SKY_RADIUS - 30);
+scene.add(sunDisc, moonDisc);
+
+const WINDOW_GLOW = new THREE.Color('#ffb85c');
+let nightE = 0;            // eased 0 (day) .. 1 (night), what the scene shows now
+let nightK = 0;            // linear progress of the blend
+let nightTarget = 0;
+
+function styleGlass(m) {
+  m.emissive.copy(WINDOW_GLOW).multiplyScalar(nightE);
+  m.emissiveIntensity = 1.6;
+  m.opacity = 0.35 + 0.5 * nightE;   // lit windows read as solid light
+}
+
+function applyLighting(k) {
+  const e = k * k * (3 - 2 * k);    // smoothstep
+  nightE = e;
+  const { day: D, night: N } = LOOK;
+  skyUniforms.top.value.lerpColors(D.top, N.top, e);
+  skyUniforms.bottom.value.lerpColors(D.bottom, N.bottom, e);
+  scene.background.copy(skyUniforms.bottom.value);
+  scene.fog.color.copy(skyUniforms.bottom.value);
+
+  hemi.color.lerpColors(D.hemiSky, N.hemiSky, e);
+  hemi.groundColor.lerpColors(D.hemiGround, N.hemiGround, e);
+  hemi.intensity = THREE.MathUtils.lerp(D.hemi, N.hemi, e);
+
+  // The key light dips to dusk in the middle of the blend, then comes back as moonlight.
+  sun.color.lerpColors(D.key, N.key, e);
+  sun.intensity = THREE.MathUtils.lerp(D.keyI, N.keyI, e) * (1 - 0.6 * Math.sin(Math.PI * e));
+  sun.position.lerpVectors(D.keyPos, N.keyPos, e);
+
+  sunDisc.material.opacity = 1 - e;
+  moonDisc.material.opacity = e;
+  stars.material.opacity = e * e;
+  grid.material.opacity = 1 - 0.65 * e;
+  ground.material.color.lerpColors(GROUND_DAY, GROUND_NIGHT, e);
+  field.material.color.lerpColors(FIELD_DAY, FIELD_NIGHT, e);
+
+  for (const [key, m] of matCache) if (key.startsWith('glass|')) styleGlass(m);
+}
+
+const MODE_KEY = 'blockbuild:mode';
+const dayNightBtn = document.getElementById('daynight');
+
+function setNight(on, instant = false) {
+  nightTarget = on ? 1 : 0;
+  document.documentElement.classList.toggle('night', on);
+  dayNightBtn.setAttribute('aria-checked', String(on));
+  if (instant) {
+    nightK = nightTarget;
+    applyLighting(nightK);
+  }
+  try { localStorage.setItem(MODE_KEY, on ? 'night' : 'day'); } catch { /* ignore */ }
+}
+
+function tickDayNight(dt) {
+  if (nightK === nightTarget) return;
+  const step = dt / 1.1;
+  nightK = nightTarget > nightK ? Math.min(nightTarget, nightK + step) : Math.max(nightTarget, nightK - step);
+  applyLighting(nightK);
+}
+
+dayNightBtn.addEventListener('click', () => setNight(!nightTarget));
+
+function savedNight() {
+  try { return localStorage.getItem(MODE_KEY) === 'night'; } catch { return false; }
+}
+
+// ---------------------------------------------------------------------------
 // HUD + persistence
 // ---------------------------------------------------------------------------
 const countEl = document.getElementById('count');
@@ -933,6 +1087,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   tickAnims(dt);
+  tickDayNight(dt);
   pulseGhost(clock.elapsedTime);
   controls.update();
   renderer.render(scene, camera);
@@ -940,6 +1095,7 @@ renderer.setAnimationLoop(() => {
 
 setTool('wall');
 setMaterial('brick');
+setNight(savedNight(), true);
 load();
 changed();
 fadeHint();

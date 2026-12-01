@@ -83,3 +83,7 @@ Every prompt used to build this project, in order.
 ## Prompt 19 — 2026-12-01
 
 > Add a Templates menu with 3 one-click starter buildings: small house, shop with awning, and 5-story tower. Commit as "v6: templates" and push.
+
+## Prompt 20 — 2026-12-01
+
+> Add a day/night toggle with realistic sun lighting and shadows by day, and moonlight plus glowing windows at night. Commit as "v7: day/night" and push.
