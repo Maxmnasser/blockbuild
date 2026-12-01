@@ -15,3 +15,35 @@ Every prompt used to build this project, in order.
 ## Prompt 3 — 2026-12-01
 
 > Add .claude/ to .gitignore. Then commit everything with the message "v1: initial BlockBuild". Create a public GitHub repo called blockbuild, and push to it.
+
+## Prompt 4 — 2026-12-01
+
+> Signed in
+
+## Prompt 5 — 2026-12-01
+
+> wait i signed into the wrong account, let me try again
+
+## Prompt 6 — 2026-12-01
+
+> i have github open, go ahead and start
+
+## Prompt 7 — 2026-12-01
+
+> Use Maxmnasser
+
+## Prompt 8 — 2026-12-01
+
+> Turn on GitHub Pages for this repo (main branch, root folder) using the gh CLI, and confirm the live URL works.
+
+## Prompt 9 — 2026-12-01
+
+> check now is it finished
+
+## Prompt 10 — 2026-12-01
+
+> logged in
+
+## Prompt 11 — 2026-12-01
+
+> Commit the working tree changes with a sensible message.
